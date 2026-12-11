@@ -1,0 +1,3143 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebVJ Studio — Personal Media, MIDI & Videotron Controller</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-main: #08090d;
+            --bg-panel: #10121b;
+            --bg-slot: #161926;
+            --border-subtle: #242838;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-main);
+            color: #e2e8f0;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom Range Sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 5px;
+            border-radius: 999px;
+            background: #232738;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 15px;
+            width: 15px;
+            border-radius: 50%;
+            background: #f8fafc;
+            border: 2px solid #06b6d4;
+            margin-top: -5px;
+            box-shadow: 0 0 8px rgba(6, 182, 212, 0.5);
+            transition: transform 0.1s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+
+        /* Crossfader Khusus */
+        input[type="range"].crossfader::-webkit-slider-runnable-track {
+            height: 10px;
+            background: linear-gradient(90deg, rgba(6,182,212,0.45) 0%, #1e2233 50%, rgba(245,158,11,0.45) 100%);
+            border: 1px solid #33384f;
+        }
+
+        input[type="range"].crossfader::-webkit-slider-thumb {
+            height: 24px;
+            width: 14px;
+            border-radius: 4px;
+            background: #ffffff;
+            border: 2px solid #94a3b8;
+            margin-top: -8px;
+            box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+        }
+
+        /* Active Clip Glow per Layer */
+        .clip-active-A {
+            border-color: #06b6d4 !important;
+            box-shadow: 0 0 14px rgba(6, 182, 212, 0.45), inset 0 0 10px rgba(6, 182, 212, 0.2);
+        }
+        .clip-active-B {
+            border-color: #f59e0b !important;
+            box-shadow: 0 0 14px rgba(245, 158, 11, 0.45), inset 0 0 10px rgba(245, 158, 11, 0.2);
+        }
+        .clip-active-C {
+            border-color: #10b981 !important;
+            box-shadow: 0 0 14px rgba(16, 185, 129, 0.45), inset 0 0 10px rgba(16, 185, 129, 0.2);
+        }
+
+        /* Drag & Drop Highlight */
+        .drag-over-target {
+            border-color: #22d3ee !important;
+            background-color: rgba(6, 182, 212, 0.14) !important;
+            transform: scale(1.01);
+        }
+
+        /* MIDI Learn Pulse */
+        @keyframes pulseLearn {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.6); }
+            50% { box-shadow: 0 0 0 6px rgba(244, 63, 94, 0); }
+        }
+        .learning-active {
+            animation: pulseLearn 1.2s infinite;
+            border-color: #f43f5e !important;
+            background-color: rgba(244, 63, 94, 0.2) !important;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #08090d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #242838;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Notifikasi Toast (Pengganti alert) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal Pengaturan Klip (Edit Label, Loop, Kecepatan per Klip) -->
+    <div id="clip-settings-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#10121b] border border-[#2a2f42] rounded-xl max-w-md w-full p-5 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-[#242838]">
+                <h3 class="font-bold text-sm text-white uppercase tracking-wider">Pengaturan Klip Media</h3>
+                <button id="btn-close-modal" class="text-slate-400 hover:text-white p-1">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div class="mt-4 flex flex-col gap-4">
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Nama Label Klip</label>
+                    <input id="modal-clip-name" type="text" class="w-full bg-[#08090d] border border-[#242838] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Kecepatan Klip (<span id="modal-speed-val" class="text-cyan-400 font-mono-tech">1.0x</span>)</label>
+                        <input id="modal-clip-speed" type="range" min="25" max="250" value="100" class="w-full mt-2">
+                    </div>
+                    <div class="flex flex-col justify-center">
+                        <label class="block text-xs text-slate-400 mb-1">Mode Putar Ulang</label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer mt-1">
+                            <input id="modal-clip-loop" type="checkbox" checked class="w-4 h-4 accent-cyan-500 rounded">
+                            <span class="text-xs text-slate-200">Looping Otomatis</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-6 flex items-center justify-between pt-3 border-t border-[#242838]">
+                <button id="btn-modal-delete-media" class="px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-400 text-xs font-semibold transition">
+                    Kosongkan Slot Ini
+                </button>
+                <div class="flex gap-2">
+                    <button id="btn-modal-replace" class="px-3 py-2 rounded-lg bg-[#181b28] hover:bg-[#222638] border border-[#2a2f42] text-slate-200 text-xs font-semibold transition">
+                        Ganti File
+                    </button>
+                    <button id="btn-modal-save" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition">
+                        Simpan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Konfirmasi Bersihkan Semua Media -->
+    <div id="clear-confirm-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#10121b] border border-rose-500/40 rounded-xl max-w-sm w-full p-5 shadow-2xl">
+            <h3 class="font-bold text-base text-white">Bersihkan Semua Media?</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+                Seluruh file video, gambar, dan animasi yang tersimpan di penyimpanan lokal browser (IndexedDB) akan dihapus dan semua 30 slot dikosongkan.
+            </p>
+            <div class="mt-5 flex justify-end gap-2">
+                <button id="btn-cancel-clear" class="px-3.5 py-2 rounded-lg bg-[#181b28] hover:bg-[#222638] text-xs text-slate-300 font-semibold">Batal</button>
+                <button id="btn-confirm-clear" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs text-white font-bold">Ya, Bersihkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Panduan Extend Display (Muncul jika hanya 1 layar terdeteksi atau izin multi-screen belum aktif) -->
+    <div id="extend-guide-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#10121b] border border-emerald-500/40 rounded-xl max-w-md w-full p-5 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-[#242838]">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <h3 class="font-bold text-sm text-white uppercase tracking-wider">Panduan Extend ke LCD / TV / Videotron</h3>
+                </div>
+                <button id="btn-close-extend-guide" class="text-slate-400 hover:text-white p-1">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div class="mt-3 text-xs text-slate-300 space-y-2.5 leading-relaxed">
+                <p>Sistem saat ini mendeteksi <strong id="guide-screen-count" class="text-emerald-400">1 layar</strong> aktif di browser.</p>
+                <div class="bg-[#08090d] border border-[#242838] rounded-lg p-3 space-y-1.5">
+                    <p class="font-bold text-cyan-400">Langkah Cepat Windows / macOS:</p>
+                    <p>1. Pastikan kabel HDMI / USB-C / Prosesor LED terhubung ke LCD/TV.</p>
+                    <p>2. Di Windows tekan <kbd class="px-1.5 py-0.5 bg-[#161926] border border-[#2a2f42] rounded font-mono-tech text-white">Win + P</kbd> lalu pilih <strong class="text-amber-400">Extend (Perluas)</strong>.</p>
+                    <p>3. Klik tombol di bawah untuk membuka jendela Output dan seret ke layar LCD/TV, lalu klik di layar tersebut untuk Fullscreen.</p>
+                </div>
+            </div>
+            <div class="mt-4 flex flex-wrap justify-end gap-2">
+                <button id="btn-retry-auto-extend" class="px-3.5 py-2 rounded-lg bg-[#161926] hover:bg-[#222638] border border-[#2a2f42] text-xs text-cyan-300 font-semibold">
+                    Deteksi Ulang Layar
+                </button>
+                <button id="btn-force-open-popup" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-bold">
+                    Buka Jendela Output Sekarang
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PENGATURAN SHORTCUT KEYBOARD & MIDI MAPPING (PER SLOT, PER LAYER, & MASTER) -->
+    <div id="mapping-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-[#10121b] border border-[#2a2f42] rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <!-- Header Modal -->
+            <div class="px-5 py-3.5 bg-[#0c0e16] border-b border-[#242838] flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-sm text-white uppercase tracking-wider">Pengaturan Shortcut Keyboard & Web MIDI Controller</h3>
+                        <p class="text-[11px] text-slate-400">Klik <span class="text-rose-400 font-semibold">Learn</span> lalu tekan tombol keyboard atau tombol/fader/knob pada MIDI Controller Anda.</p>
+                    </div>
+                </div>
+                <button id="btn-close-mapping-modal" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-white/5">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Bar Status Perangkat MIDI & Tab Kategori -->
+            <div class="px-5 py-2.5 bg-[#08090d] border-b border-[#242838] flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span id="modal-midi-dot" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                    <span id="modal-midi-device-name" class="text-xs font-mono-tech text-slate-300">Mencari Perangkat MIDI...</span>
+                    <button id="btn-refresh-midi" class="px-2 py-0.5 rounded bg-[#161926] hover:bg-[#222638] border border-[#242838] text-[10px] text-cyan-400 font-semibold">
+                        Scan MIDI
+                    </button>
+                </div>
+
+                <!-- Monitor Pesan MIDI Terakhir -->
+                <div class="flex items-center gap-2 text-[11px] font-mono-tech">
+                    <span class="text-slate-500">Last MIDI:</span>
+                    <span id="last-midi-msg" class="px-2 py-0.5 rounded bg-[#161926] border border-[#242838] text-amber-400">--</span>
+                </div>
+            </div>
+
+            <!-- Tab Navigasi Mapping -->
+            <div class="px-5 pt-2.5 bg-[#10121b] border-b border-[#242838] flex flex-wrap items-center justify-between gap-2">
+                <div class="flex gap-1.5">
+                    <button data-map-tab="slots-A" class="map-tab-btn px-3 py-1.5 rounded-t-lg text-xs font-bold bg-cyan-500/20 text-cyan-300 border-t border-x border-cyan-500/40">
+                        Slot Layer A (1–10)
+                    </button>
+                    <button data-map-tab="slots-B" class="map-tab-btn px-3 py-1.5 rounded-t-lg text-xs font-semibold text-slate-400 hover:text-white">
+                        Slot Layer B (1–10)
+                    </button>
+                    <button data-map-tab="slots-C" class="map-tab-btn px-3 py-1.5 rounded-t-lg text-xs font-semibold text-slate-400 hover:text-white">
+                        Slot Layer C (1–10)
+                    </button>
+                    <button data-map-tab="layers" class="map-tab-btn px-3 py-1.5 rounded-t-lg text-xs font-semibold text-slate-400 hover:text-white">
+                        Kontrol Layer (Fader & Tombol)
+                    </button>
+                    <button data-map-tab="master" class="map-tab-btn px-3 py-1.5 rounded-t-lg text-xs font-semibold text-slate-400 hover:text-white">
+                        Master & FX
+                    </button>
+                    <button data-map-tab="virtual-midi" class="map-tab-btn px-3 py-1.5 rounded-t-lg text-xs font-semibold text-indigo-400 hover:text-indigo-300">
+                        Simulator MIDI Virtual
+                    </button>
+                </div>
+            </div>
+
+            <!-- Konten Daftar Mapping (Scrollable) -->
+            <div id="mapping-list-container" class="flex-1 overflow-y-auto p-5 space-y-2 bg-[#0b0d14]">
+                <!-- Diisi secara dinamis oleh JavaScript -->
+            </div>
+
+            <!-- Footer Modal Mapping: Export / Import / Reset -->
+            <div class="px-5 py-3 bg-[#0c0e16] border-t border-[#242838] flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-export-mapping" class="px-3 py-1.5 rounded-lg bg-[#161926] hover:bg-[#222638] border border-[#242838] text-xs text-slate-200 font-semibold">
+                        Export JSON
+                    </button>
+                    <button id="btn-import-mapping" class="px-3 py-1.5 rounded-lg bg-[#161926] hover:bg-[#222638] border border-[#242838] text-xs text-slate-200 font-semibold">
+                        Import JSON
+                    </button>
+                    <button id="btn-reset-mapping" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs text-rose-300 font-semibold">
+                        Reset Default
+                    </button>
+                </div>
+                <button id="btn-done-mapping" class="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs text-white font-bold">
+                    Selesai & Simpan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Header / Toolbar -->
+    <header class="bg-[#10121b] border-b border-[#242838] px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-30">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-amber-500 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+                </svg>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-extrabold text-base sm:text-lg tracking-tight text-white">WEB<span class="text-cyan-400">VJ</span> STUDIO</h1>
+                    <span class="text-[10px] font-mono-tech uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">30 Slots + MIDI</span>
+                </div>
+                <p class="text-[11px] text-slate-400 hidden xl:block">Personal Media Deck, MIDI Controller & Videotron Auto-Extend</p>
+            </div>
+        </div>
+
+        <!-- Toolbar Impor Massal, Shortcut/MIDI, Resolusi & Auto Extend LCD/TV -->
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- Tombol Impor Banyak File Sekaligus -->
+            <button id="btn-bulk-import" class="flex items-center gap-1.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs px-3 py-2 rounded-lg shadow-md shadow-cyan-600/20 transition active:scale-95">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>+ Impor File</span>
+            </button>
+
+            <!-- Tombol Pengaturan Shortcut & MIDI Controller -->
+            <button id="btn-open-mapping" class="flex items-center gap-1.5 bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/50 text-indigo-300 font-semibold text-xs px-3 py-2 rounded-lg transition active:scale-95">
+                <span id="header-midi-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                <span>Shortcut & MIDI</span>
+            </button>
+
+            <!-- Tombol Bersihkan Semua Media -->
+            <button id="btn-clear-all" title="Hapus semua media dari penyimpanan lokal browser" class="flex items-center gap-1.5 bg-[#161926] hover:bg-rose-950/60 border border-[#242838] hover:border-rose-500/40 text-slate-300 hover:text-rose-300 font-medium text-xs px-2.5 py-2 rounded-lg transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                <span class="hidden lg:inline">Bersihkan</span>
+            </button>
+
+            <!-- Info Penyimpanan IndexedDB -->
+            <div class="hidden 2xl:flex items-center gap-2 bg-[#08090d] border border-[#242838] px-2.5 py-1.5 rounded-lg text-[11px] font-mono-tech text-slate-400">
+                <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                <span id="storage-usage-text">DB: 0/30</span>
+            </div>
+
+            <!-- Resolusi Output -->
+            <select id="output-resolution" title="Resolusi Canvas Master" class="bg-[#161926] border border-[#242838] text-xs text-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:border-cyan-500">
+                <option value="1280x720">720p HD</option>
+                <option value="1920x1080" selected>1080p FHD</option>
+                <option value="1024x768">4:3 LED</option>
+                <option value="1080x1080">1:1 Square</option>
+            </select>
+
+            <!-- TOMBOL UTAMA: KIRIM OTOMATIS KE LCD / TV (EXTEND FULLSCREEN) -->
+            <div class="flex items-center gap-1.5">
+                <button id="btn-auto-extend" class="flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs px-3.5 py-2 rounded-lg shadow-lg shadow-emerald-600/25 transition active:scale-95">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                    <span>Kirim Otomatis ke LCD / TV</span>
+                    <span id="screen-count-badge" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-black/35 text-emerald-100">
+                        1 Layar
+                    </span>
+                </button>
+
+                <!-- Tombol Tutup Output (Muncul saat layar output aktif) -->
+                <button id="btn-close-output" title="Tutup Layar Output LCD/TV" class="hidden p-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/40 text-rose-300 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 p-3 sm:p-4 max-w-[1720px] w-full mx-auto flex flex-col gap-4">
+
+        <!-- BAGIAN ATAS: KONTROL LIVE SHOW (KIRI) | MASTER PREVIEW MONITOR (TENGAH) | EFEK & SINKRONISASI (KANAN) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+
+            <!-- KIRI (3 Kolom): Kontrol Live Show, Quick FX Pads & Auto-Pilot -->
+            <div class="lg:col-span-3 bg-[#10121b] border border-[#242838] rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-xl">
+                <div>
+                    <div class="flex items-center justify-between mb-2.5">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Kontrol Live Show</span>
+                        <span id="fps-display" class="text-[11px] font-mono-tech text-emerald-400">60 FPS</span>
+                    </div>
+
+                    <!-- Tombol Blackout, Flash, Strobe -->
+                    <div class="grid grid-cols-1 gap-2">
+                        <button id="btn-blackout" class="py-2 px-3 rounded-lg bg-[#161926] hover:bg-rose-950/60 border border-[#242838] text-slate-200 font-bold text-xs tracking-wider uppercase transition flex items-center justify-between">
+                            <span>BLACKOUT LAYAR</span>
+                            <span id="badge-map-blackout" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-black/50 text-slate-400">B</span>
+                        </button>
+
+                        <button id="btn-flash" class="py-2 px-3 rounded-lg bg-[#161926] hover:bg-white hover:text-black active:bg-white active:text-black border border-[#242838] text-slate-200 font-bold text-xs tracking-wider uppercase transition flex items-center justify-between">
+                            <span>WHITE FLASH (TAHAN)</span>
+                            <span id="badge-map-flash" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-black/30 text-slate-400">Space</span>
+                        </button>
+
+                        <button id="btn-strobe" class="py-2 px-3 rounded-lg bg-[#161926] hover:bg-cyan-950/60 border border-[#242838] text-slate-200 font-bold text-xs tracking-wider uppercase transition flex items-center justify-between">
+                            <span>STROBE OTOMATIS</span>
+                            <span id="badge-map-strobe" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-black/50 text-slate-400">S</span>
+                        </button>
+                    </div>
+
+                    <!-- 6 Quick Trigger / Momentary FX Pads ala Resolume -->
+                    <div class="mt-3 pt-2.5 border-t border-[#242838]">
+                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Quick Trigger FX Pads (Tahan / Klik)</span>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button id="pad-glitch" class="py-1.5 px-2 rounded bg-[#161926] hover:bg-fuchsia-950/70 active:bg-fuchsia-600 active:text-white border border-[#242838] text-[11px] font-semibold text-fuchsia-300 transition">
+                                ⚡ Glitch Burst
+                            </button>
+                            <button id="pad-rgbsplit" class="py-1.5 px-2 rounded bg-[#161926] hover:bg-cyan-950/70 active:bg-cyan-500 active:text-black border border-[#242838] text-[11px] font-semibold text-cyan-300 transition">
+                                🌈 RGB Split
+                            </button>
+                            <button id="pad-zoompunch" class="py-1.5 px-2 rounded bg-[#161926] hover:bg-amber-950/70 active:bg-amber-500 active:text-black border border-[#242838] text-[11px] font-semibold text-amber-300 transition">
+                                💥 Zoom Punch
+                            </button>
+                            <button id="pad-invert" class="py-1.5 px-2 rounded bg-[#161926] hover:bg-indigo-950/70 active:bg-indigo-500 active:text-white border border-[#242838] text-[11px] font-semibold text-indigo-300 transition">
+                                🔄 Invert Flash
+                            </button>
+                            <button id="pad-shake" class="py-1.5 px-2 rounded bg-[#161926] hover:bg-orange-950/70 active:bg-orange-500 active:text-black border border-[#242838] text-[11px] font-semibold text-orange-300 transition">
+                                📳 Shake Quake
+                            </button>
+                            <button id="pad-freeze" class="py-1.5 px-2 rounded bg-[#161926] hover:bg-emerald-950/70 border border-[#242838] text-[11px] font-semibold text-emerald-300 transition">
+                                ❄️ Freeze Frame
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Auto-Pilot / Playlist Mode -->
+                <div class="bg-[#08090d] border border-[#242838] rounded-lg p-3">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-slate-200">Auto-Pilot Playlist</span>
+                        <label class="inline-flex items-center cursor-pointer">
+                            <input id="autopilot-toggle" type="checkbox" class="sr-only peer">
+                            <div class="w-9 h-5 bg-[#242838] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-amber-500"></div>
+                        </label>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mb-2">Ganti klip terisi secara otomatis setiap:</p>
+                    <div class="flex items-center gap-2">
+                        <input id="autopilot-interval" type="number" min="2" max="300" value="10" class="w-16 bg-[#161926] border border-[#242838] rounded px-2 py-1 text-xs font-mono-tech text-amber-400 text-center focus:outline-none">
+                        <span class="text-xs text-slate-400">detik</span>
+                        <span id="autopilot-countdown" class="ml-auto text-[11px] font-mono-tech text-slate-500">OFF</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TENGAH (6 Kolom): Master Preview Monitor, Crossfader A/B & Bingkai RGB Berjalan -->
+            <div class="lg:col-span-6 bg-[#10121b] border border-[#242838] rounded-xl p-3 flex flex-col justify-between shadow-xl">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-white">Master Preview Monitor</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="output-status-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-medium">
+                            Output LCD/TV Belum Aktif
+                        </span>
+                        <button id="btn-fullscreen-local" title="Perbesar Monitor di Layar Ini" class="p-1.5 bg-[#161926] hover:bg-[#222638] border border-[#242838] rounded-lg text-slate-300 transition">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Canvas Master Preview -->
+                <div id="preview-wrapper" class="relative w-full aspect-video bg-black rounded-lg overflow-hidden border border-[#242838] flex items-center justify-center">
+                    <canvas id="master-canvas" class="w-full h-full object-contain"></canvas>
+
+                    <!-- Petunjuk Saat Semua Layer Masih Kosong -->
+                    <div id="empty-stage-hint" class="absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-black/55 pointer-events-none">
+                        <div class="w-11 h-11 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-2 text-cyan-400">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                            </svg>
+                        </div>
+                        <p class="text-xs sm:text-sm font-semibold text-slate-200">30 Slot Siap Digunakan (10 Slot per Layer)</p>
+                        <p class="text-[11px] text-slate-400 max-w-sm mt-1">Klik <strong class="text-cyan-400">+ Impor File</strong> atau seret video/gambar pribadi Anda langsung ke salah satu dari 10 slot di Layer A, B, atau C.</p>
+                    </div>
+
+                    <!-- Indikator Blackout -->
+                    <div id="blackout-indicator" class="hidden absolute inset-0 bg-black/85 flex items-center justify-center pointer-events-none">
+                        <span class="px-4 py-1.5 rounded-full bg-rose-600/20 border border-rose-500 text-rose-400 font-mono-tech text-xs tracking-widest uppercase">BLACKOUT AKTIF</span>
+                    </div>
+                </div>
+
+                <!-- Crossfader A/B -->
+                <div class="mt-2.5 bg-[#08090d] border border-[#242838] rounded-lg p-2.5 flex items-center gap-3">
+                    <button id="btn-snap-a" class="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-400 font-bold text-xs transition" title="Fokus Penuh ke Layer A">A</button>
+                    <div class="flex-1 flex flex-col">
+                        <div class="flex justify-between text-[10px] font-mono-tech text-slate-400 mb-1">
+                            <span>LAYER A</span>
+                            <span id="crossfader-val" class="text-slate-200">50% A / 50% B</span>
+                            <span>LAYER B</span>
+                        </div>
+                        <input id="crossfader" type="range" min="0" max="100" value="50" class="crossfader w-full">
+                    </div>
+                    <button id="btn-snap-b" class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-400 font-bold text-xs transition" title="Fokus Penuh ke Layer B">B</button>
+                </div>
+
+                <!-- PANEL KHUSUS: BINGKAI RGB RUNNING STROKE (LED BORDER CHASER) -->
+                <div class="mt-2.5 bg-[#08090d] border border-cyan-500/30 rounded-lg p-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#1c2030]">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-gradient-to-tr from-cyan-400 via-fuchsia-500 to-amber-400 animate-spin"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-white">Bingkai RGB Berjalan (LED Stroke Sisi LCD)</span>
+                        </div>
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <span id="rgb-border-status-label" class="text-[11px] font-mono-tech text-cyan-400">AKTIF</span>
+                            <input id="rgb-border-enabled" type="checkbox" checked class="sr-only peer">
+                            <div class="w-9 h-5 bg-[#242838] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-cyan-500"></div>
+                        </label>
+                    </div>
+
+                    <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">Mode Animasi Bingkai</label>
+                            <select id="rgb-border-mode" class="w-full bg-[#161926] border border-[#242838] rounded px-2 py-1 text-xs text-cyan-300 focus:outline-none">
+                                <option value="rainbow" selected>Rainbow Flow (Pelangi Berjalan)</option>
+                                <option value="dual">Dual Neon Chase (2 Warna)</option>
+                                <option value="pulse">Cyber Pulse (Ikut Beat BPM)</option>
+                                <option value="police">Police / Emergency Strobe</option>
+                                <option value="solid">Solid Custom Glow</option>
+                                <option value="scanner">Dashed Tech Scanner</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                                <span>Tebal Bingkai</span>
+                                <span id="rgb-width-val" class="font-mono-tech text-slate-200">12px</span>
+                            </div>
+                            <input id="rgb-border-width" type="range" min="2" max="45" value="12" class="w-full mt-1">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                                <span>Kecepatan Jalan</span>
+                                <span id="rgb-speed-val" class="font-mono-tech text-slate-200">50%</span>
+                            </div>
+                            <input id="rgb-border-speed" type="range" min="0" max="100" value="50" class="w-full mt-1">
+                        </div>
+                    </div>
+
+                    <div class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 items-center">
+                        <div>
+                            <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                                <span>Neon Glow</span>
+                                <span id="rgb-glow-val" class="font-mono-tech text-slate-200">70%</span>
+                            </div>
+                            <input id="rgb-border-glow" type="range" min="0" max="100" value="70" class="w-full">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                                <span>Sudut (Radius)</span>
+                                <span id="rgb-radius-val" class="font-mono-tech text-slate-200">0px</span>
+                            </div>
+                            <input id="rgb-border-radius" type="range" min="0" max="60" value="0" class="w-full">
+                        </div>
+
+                        <div class="flex items-center justify-between bg-[#161926] border border-[#242838] rounded px-2 py-1">
+                            <span class="text-[10px] text-slate-300">Warna 1</span>
+                            <input id="rgb-color-1" type="color" value="#00f2fe" class="w-6 h-5 bg-transparent border-0 cursor-pointer">
+                        </div>
+
+                        <div class="flex items-center justify-between bg-[#161926] border border-[#242838] rounded px-2 py-1">
+                            <span class="text-[10px] text-slate-300">Warna 2</span>
+                            <input id="rgb-color-2" type="color" value="#ff007f" class="w-6 h-5 bg-transparent border-0 cursor-pointer">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KANAN (3 Kolom): Audio Sync, Tap Tempo & Master FX Lengkap -->
+            <div class="lg:col-span-3 bg-[#10121b] border border-[#242838] rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-xl">
+                <!-- BPM & Audio Reactive -->
+                <div class="bg-[#08090d] border border-[#242838] rounded-lg p-2.5">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <div class="flex items-center gap-2">
+                            <span id="beat-led" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Tempo & Audio Sync</span>
+                        </div>
+                        <span id="bpm-display" class="font-mono-tech font-bold text-sm text-amber-400">124 BPM</span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button id="btn-tap-tempo" class="flex-1 py-1.5 px-2.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-xs transition active:scale-95">
+                            TAP TEMPO
+                        </button>
+                        <button id="btn-mic-sync" class="flex-1 py-1.5 px-2.5 rounded bg-[#161926] hover:bg-cyan-950/60 border border-[#242838] text-slate-300 font-semibold text-xs transition">
+                            Mic Audio: OFF
+                        </button>
+                    </div>
+
+                    <div class="mt-2">
+                        <div class="flex justify-between text-[10px] text-slate-400 mb-0.5">
+                            <span>Beat Zoom Pulse</span>
+                            <span id="fx-pulse-val" class="font-mono-tech text-amber-400">0%</span>
+                        </div>
+                        <input id="fx-pulse" type="range" min="0" max="100" value="0" class="w-full">
+                    </div>
+                </div>
+
+                <!-- Master Color, Distortion & Glitch FX -->
+                <div class="bg-[#08090d] border border-[#242838] rounded-lg p-3 flex-1 flex flex-col justify-between overflow-y-auto max-h-[340px]">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Efek Visual Master</span>
+                        <button id="btn-reset-fx" class="text-[11px] text-slate-400 hover:text-white underline">Reset Semua</button>
+                    </div>
+
+                    <div class="flex flex-col gap-2">
+                        <!-- Hue & Auto Hue Cycle -->
+                        <div>
+                            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+                                <span>Warna (Hue: <span id="fx-hue-val" class="font-mono-tech text-slate-200">0°</span>)</span>
+                                <label class="inline-flex items-center gap-1 cursor-pointer text-[10px] text-cyan-400">
+                                    <input id="fx-autohue" type="checkbox" class="accent-cyan-500">
+                                    <span>Auto Cycle</span>
+                                </label>
+                            </div>
+                            <input id="fx-hue" type="range" min="0" max="360" value="0" class="w-full">
+                        </div>
+
+                        <!-- Saturation & Contrast -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                                    <span>Saturasi</span>
+                                    <span id="fx-sat-val" class="font-mono-tech text-slate-200">100%</span>
+                                </div>
+                                <input id="fx-sat" type="range" min="0" max="250" value="100" class="w-full">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                                    <span>Kontras</span>
+                                    <span id="fx-contrast-val" class="font-mono-tech text-slate-200">100%</span>
+                                </div>
+                                <input id="fx-contrast" type="range" min="50" max="250" value="100" class="w-full">
+                            </div>
+                        </div>
+
+                        <!-- RGB Split / Chromatic Aberration -->
+                        <div>
+                            <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                                <span>RGB Split / Chromatic</span>
+                                <span id="fx-rgbsplit-val" class="font-mono-tech text-cyan-400">0px</span>
+                            </div>
+                            <input id="fx-rgbsplit" type="range" min="0" max="40" value="0" class="w-full">
+                        </div>
+
+                        <!-- Pixelate / Mosaic & Shake -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                                    <span>Pixelate</span>
+                                    <span id="fx-pixel-val" class="font-mono-tech text-amber-400">0%</span>
+                                </div>
+                                <input id="fx-pixel" type="range" min="0" max="100" value="0" class="w-full">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                                    <span>Shake</span>
+                                    <span id="fx-shake-val" class="font-mono-tech text-rose-400">0%</span>
+                                </div>
+                                <input id="fx-shake" type="range" min="0" max="100" value="0" class="w-full">
+                            </div>
+                        </div>
+
+                        <!-- Vignette -->
+                        <div>
+                            <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                                <span>Vignette Pinggir</span>
+                                <span id="fx-vignette-val" class="font-mono-tech text-slate-200">0%</span>
+                            </div>
+                            <input id="fx-vignette" type="range" min="0" max="100" value="0" class="w-full">
+                        </div>
+
+                        <!-- Color Grading Preset & Mirror -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">Tone / Filter</label>
+                                <select id="fx-tone" class="w-full bg-[#161926] border border-[#242838] rounded px-1.5 py-1.5 text-[11px] text-slate-200 focus:outline-none">
+                                    <option value="none">Normal</option>
+                                    <option value="invert">Invert Negatif</option>
+                                    <option value="sepia">Vintage Sepia</option>
+                                    <option value="cyberpunk">Cyberpunk Tint</option>
+                                    <option value="mono">Hitam Putih</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-1">Efek Cermin</label>
+                                <select id="fx-mirror" class="w-full bg-[#161926] border border-[#242838] rounded px-1.5 py-1.5 text-[11px] text-slate-200 focus:outline-none">
+                                    <option value="none">Normal</option>
+                                    <option value="horizontal">Mirror Kiri-Kanan</option>
+                                    <option value="vertical">Mirror Atas-Bawah</option>
+                                    <option value="quad">Kaleidoskop 4x</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- BAGIAN BAWAH: 3 DECK MULTI-LAYER (MASING-MASING 10 SLOT PERMANEN: A1-A10, B1-B10, C1-C10) -->
+        <div class="flex flex-col gap-4">
+
+            <!-- LAYER A: BACKGROUND / VIDEO UTAMA (10 SLOT) -->
+            <section id="section-layer-A" class="bg-[#10121b] border border-[#242838] rounded-xl p-3.5 shadow-xl transition-colors">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#242838]">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-cyan-500 shadow-[0_0_8px_#06b6d4]"></span>
+                        <h2 class="font-bold text-sm text-white">LAYER A <span class="text-cyan-400 font-normal text-xs ml-1">— Background / Video Utama (10 Slot)</span></h2>
+                        <button id="btn-stop-A" class="px-2 py-0.5 rounded bg-[#161926] hover:bg-rose-500/20 border border-[#242838] text-[11px] text-slate-300 hover:text-rose-300 transition" title="Hentikan layer ini">
+                            Eject
+                        </button>
+                        <button id="btn-mute-A" class="px-2 py-0.5 rounded bg-[#161926] hover:bg-amber-500/20 border border-[#242838] text-[11px] text-slate-300 transition" title="Mute / Unmute Layer A">
+                            Mute
+                        </button>
+                        <button onclick="window.webVJ.openMappingModal('layers')" class="px-2 py-0.5 rounded bg-indigo-500/15 hover:bg-indigo-500/30 border border-indigo-500/40 text-[10px] font-mono-tech text-indigo-300 transition">
+                            MIDI/Key Layer
+                        </button>
+                    </div>
+
+                    <!-- Kontrol Layer A -->
+                    <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] text-slate-400">Blend:</span>
+                            <select id="blend-A" class="bg-[#161926] border border-[#242838] rounded px-2 py-1 text-xs text-cyan-300 focus:outline-none">
+                                <option value="source-over" selected>Normal</option>
+                                <option value="screen">Screen</option>
+                                <option value="lighter">Add / Lighten</option>
+                                <option value="multiply">Multiply</option>
+                                <option value="overlay">Overlay</option>
+                                <option value="difference">Difference</option>
+                            </select>
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Opac</span>
+                            <input id="opacity-A" type="range" min="0" max="100" value="100" class="w-full">
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Zoom</span>
+                            <input id="scale-A" type="range" min="50" max="200" value="100" class="w-full">
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Speed</span>
+                            <input id="speed-A" type="range" min="25" max="250" value="100" class="w-full">
+                        </div>
+
+                        <button onclick="window.webVJ.addSlots('A', 5)" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 font-semibold text-xs transition">
+                            +5 Slot Ekstra
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Grid 10 Slot Klip Layer A (5 kolom x 2 baris di desktop) -->
+                <div id="deck-grid-A" class="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5"></div>
+            </section>
+
+            <!-- LAYER B: OVERLAY / MOTION GRAPHIC / LOGO (10 SLOT) -->
+            <section id="section-layer-B" class="bg-[#10121b] border border-[#242838] rounded-xl p-3.5 shadow-xl transition-colors">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#242838]">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-amber-500 shadow-[0_0_8px_#f59e0b]"></span>
+                        <h2 class="font-bold text-sm text-white">LAYER B <span class="text-amber-400 font-normal text-xs ml-1">— Overlay / Motion Graphic / Logo (10 Slot)</span></h2>
+                        <button id="btn-stop-B" class="px-2 py-0.5 rounded bg-[#161926] hover:bg-rose-500/20 border border-[#242838] text-[11px] text-slate-300 hover:text-rose-300 transition" title="Hentikan layer ini">
+                            Eject
+                        </button>
+                        <button id="btn-mute-B" class="px-2 py-0.5 rounded bg-[#161926] hover:bg-amber-500/20 border border-[#242838] text-[11px] text-slate-300 transition" title="Mute / Unmute Layer B">
+                            Mute
+                        </button>
+                        <button onclick="window.webVJ.openMappingModal('layers')" class="px-2 py-0.5 rounded bg-indigo-500/15 hover:bg-indigo-500/30 border border-indigo-500/40 text-[10px] font-mono-tech text-indigo-300 transition">
+                            MIDI/Key Layer
+                        </button>
+                    </div>
+
+                    <!-- Kontrol Layer B -->
+                    <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] text-slate-400">Blend:</span>
+                            <select id="blend-B" class="bg-[#161926] border border-[#242838] rounded px-2 py-1 text-xs text-amber-300 focus:outline-none">
+                                <option value="source-over">Normal</option>
+                                <option value="screen" selected>Screen</option>
+                                <option value="lighter">Add / Lighten</option>
+                                <option value="multiply">Multiply</option>
+                                <option value="overlay">Overlay</option>
+                                <option value="difference">Difference</option>
+                            </select>
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Opac</span>
+                            <input id="opacity-B" type="range" min="0" max="100" value="100" class="w-full">
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Zoom</span>
+                            <input id="scale-B" type="range" min="50" max="200" value="100" class="w-full">
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Speed</span>
+                            <input id="speed-B" type="range" min="25" max="250" value="100" class="w-full">
+                        </div>
+
+                        <button onclick="window.webVJ.addSlots('B', 5)" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-semibold text-xs transition">
+                            +5 Slot Ekstra
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Grid 10 Slot Klip Layer B (5 kolom x 2 baris di desktop) -->
+                <div id="deck-grid-B" class="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5"></div>
+            </section>
+
+            <!-- LAYER C: TEKS / LOWER THIRD / VISUAL TAMBAHAN (10 SLOT) -->
+            <section id="section-layer-C" class="bg-[#10121b] border border-[#242838] rounded-xl p-3.5 shadow-xl transition-colors">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#242838]">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded bg-emerald-500 shadow-[0_0_8px_#10b981]"></span>
+                        <h2 class="font-bold text-sm text-white">LAYER C <span class="text-emerald-400 font-normal text-xs ml-1">— Teks / Lower Third / Visual Tambahan (10 Slot)</span></h2>
+                        <button id="btn-stop-C" class="px-2 py-0.5 rounded bg-[#161926] hover:bg-rose-500/20 border border-[#242838] text-[11px] text-slate-300 hover:text-rose-300 transition" title="Hentikan layer ini">
+                            Eject
+                        </button>
+                        <button id="btn-mute-C" class="px-2 py-0.5 rounded bg-[#161926] hover:bg-amber-500/20 border border-[#242838] text-[11px] text-slate-300 transition" title="Mute / Unmute Layer C">
+                            Mute
+                        </button>
+                        <button onclick="window.webVJ.openMappingModal('layers')" class="px-2 py-0.5 rounded bg-indigo-500/15 hover:bg-indigo-500/30 border border-indigo-500/40 text-[10px] font-mono-tech text-indigo-300 transition">
+                            MIDI/Key Layer
+                        </button>
+                    </div>
+
+                    <!-- Kontrol Layer C -->
+                    <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] text-slate-400">Blend:</span>
+                            <select id="blend-C" class="bg-[#161926] border border-[#242838] rounded px-2 py-1 text-xs text-emerald-300 focus:outline-none">
+                                <option value="source-over" selected>Normal</option>
+                                <option value="screen">Screen</option>
+                                <option value="lighter">Add / Lighten</option>
+                                <option value="multiply">Multiply</option>
+                                <option value="overlay">Overlay</option>
+                                <option value="difference">Difference</option>
+                            </select>
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Opac</span>
+                            <input id="opacity-C" type="range" min="0" max="100" value="100" class="w-full">
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Zoom</span>
+                            <input id="scale-C" type="range" min="50" max="200" value="100" class="w-full">
+                        </div>
+
+                        <div class="flex items-center gap-2 w-28">
+                            <span class="text-[11px] text-slate-400">Speed</span>
+                            <input id="speed-C" type="range" min="25" max="250" value="100" class="w-full">
+                        </div>
+
+                        <button onclick="window.webVJ.addSlots('C', 5)" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-semibold text-xs transition">
+                            +5 Slot Ekstra
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Grid 10 Slot Klip Layer C (5 kolom x 2 baris di desktop) -->
+                <div id="deck-grid-C" class="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5"></div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Hidden File Inputs: Satuan, Impor Banyak File, & Import Mapping JSON -->
+    <input type="file" id="single-file-input" accept="video/mp4,video/webm,video/quicktime,image/gif,image/png,image/jpeg,image/webp,image/svg+xml" class="hidden">
+    <input type="file" id="bulk-file-input" multiple accept="video/mp4,video/webm,video/quicktime,image/gif,image/png,image/jpeg,image/webp,image/svg+xml" class="hidden">
+    <input type="file" id="import-mapping-input" accept="application/json" class="hidden">
+
+    <script>
+        /**
+         * WebVJ Studio — Personal Media, Web MIDI & Videotron Auto-Extend Controller
+         * - 10 Slot Permanen per Layer (A1-A10, B1-B10, C1-C10)
+         * - IndexedDB Persistent Storage untuk file video/gambar pribadi
+         * - Web MIDI API + Keyboard Shortcut Mapping & MIDI Learn
+         * - Multi-Screen Window Placement API untuk Extend & Fullscreen otomatis ke LCD/TV
+         */
+        (() => {
+            // ==========================================
+            // 1. STATE UTAMA & STRUKTUR 30 SLOT (10 PER LAYER)
+            // ==========================================
+            const LAYERS = ['A', 'B', 'C'];
+            const DEFAULT_SLOTS_PER_LAYER = 10;
+
+            const state = {
+                width: 1920,
+                height: 1080,
+                bpm: 124,
+                crossfader: 0.5, // 0 = Full A, 1 = Full B
+                blackout: false,
+                flash: false,
+                strobe: false,
+                freeze: false,
+                momentary: {
+                    glitch: false,
+                    rgbSplit: false,
+                    zoomPunch: false,
+                    invert: false,
+                    shake: false
+                },
+                audioLevel: 0,
+                useMic: false,
+                autoPilot: {
+                    enabled: false,
+                    intervalSec: 10,
+                    lastSwitchTime: performance.now()
+                },
+                rgbBorder: {
+                    enabled: true,
+                    mode: 'rainbow',
+                    width: 12,
+                    speed: 0.5,
+                    glow: 0.7,
+                    radius: 0,
+                    color1: '#00f2fe',
+                    color2: '#ff007f'
+                },
+                fx: {
+                    hue: 0,
+                    autoHue: false,
+                    saturation: 100,
+                    contrast: 100,
+                    pulse: 0,
+                    rgbSplit: 0,
+                    pixelate: 0,
+                    shake: 0,
+                    vignette: 0,
+                    tone: 'none',
+                    mirror: 'none'
+                },
+                layers: {
+                    A: { activeSlot: -1, muted: false, opacity: 1.0, blendMode: 'source-over', scale: 1.0, speed: 1.0 },
+                    B: { activeSlot: -1, muted: false, opacity: 1.0, blendMode: 'screen', scale: 1.0, speed: 1.0 },
+                    C: { activeSlot: -1, muted: false, opacity: 1.0, blendMode: 'source-over', scale: 1.0, speed: 1.0 }
+                }
+            };
+
+            function createEmptySlot(layer, index) {
+                return {
+                    id: `${layer}-${index}`,
+                    layer,
+                    index,
+                    name: `Slot ${layer}${index + 1}`,
+                    hasMedia: false,
+                    mediaType: null, // 'video' | 'image'
+                    mimeType: null,
+                    mediaEl: null,
+                    objectUrl: null,
+                    speed: 1.0,
+                    loop: true
+                };
+            }
+
+            const decks = {
+                A: Array.from({ length: DEFAULT_SLOTS_PER_LAYER }, (_, i) => createEmptySlot('A', i)),
+                B: Array.from({ length: DEFAULT_SLOTS_PER_LAYER }, (_, i) => createEmptySlot('B', i)),
+                C: Array.from({ length: DEFAULT_SLOTS_PER_LAYER }, (_, i) => createEmptySlot('C', i))
+            };
+
+            // ==========================================
+            // 2. SISTEM SHORTCUT KEYBOARD & WEB MIDI MAPPING
+            // ==========================================
+            const MAPPING_STORAGE_KEY = 'WebVJ_Bindings_v1';
+
+            // Default Key Codes untuk 10 Slot per Layer
+            const DEFAULT_SLOT_KEYS = {
+                A: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'],
+                B: ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'],
+                C: ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon']
+            };
+
+            function buildDefaultBindings() {
+                const map = {};
+                // 30 Slot Triggers (A0..A9, B0..B9, C0..C9)
+                LAYERS.forEach((layer, lIdx) => {
+                    for (let i = 0; i < 15; i++) {
+                        const actionId = `slot:${layer}:${i}`;
+                        const defKey = (i < 10 && DEFAULT_SLOT_KEYS[layer][i]) ? DEFAULT_SLOT_KEYS[layer][i] : null;
+                        // Default MIDI Note: Layer A = 36..45, Layer B = 48..57, Layer C = 60..69
+                        const defMidi = i < 10 ? { type: 'note', ch: 1, num: 36 + (lIdx * 12) + i } : null;
+                        map[actionId] = { key: defKey, midi: defMidi };
+                    }
+                });
+
+                // Kontrol Per Layer (A, B, C)
+                LAYERS.forEach((layer, lIdx) => {
+                    map[`layer:${layer}:eject`] = { key: null, midi: { type: 'note', ch: 1, num: 80 + lIdx } };
+                    map[`layer:${layer}:mute`] = { key: null, midi: { type: 'note', ch: 1, num: 84 + lIdx } };
+                    map[`layer:${layer}:next`] = { key: null, midi: null };
+                    map[`layer:${layer}:prev`] = { key: null, midi: null };
+                    // Analog CC Fader / Knob
+                    map[`layer:${layer}:opacity`] = { key: null, midi: { type: 'cc', ch: 1, num: 1 + lIdx } };
+                    map[`layer:${layer}:scale`] = { key: null, midi: { type: 'cc', ch: 1, num: 11 + lIdx } };
+                    map[`layer:${layer}:speed`] = { key: null, midi: { type: 'cc', ch: 1, num: 21 + lIdx } };
+                });
+
+                // Master & FX Controls
+                map['master:crossfader'] = { key: null, midi: { type: 'cc', ch: 1, num: 8 } };
+                map['master:blackout'] = { key: 'KeyB', midi: { type: 'note', ch: 1, num: 90 } };
+                map['master:flash'] = { key: 'Space', midi: { type: 'note', ch: 1, num: 91 } };
+                map['master:strobe'] = { key: 'Backquote', midi: { type: 'note', ch: 1, num: 92 } };
+                map['master:tap'] = { key: 'KeyM', midi: { type: 'note', ch: 1, num: 93 } };
+                map['master:rgbborder'] = { key: 'KeyN', midi: { type: 'note', ch: 1, num: 94 } };
+
+                return map;
+            }
+
+            let bindings = buildDefaultBindings();
+            try {
+                const savedRaw = localStorage.getItem(MAPPING_STORAGE_KEY);
+                if (savedRaw) {
+                    const parsed = JSON.parse(savedRaw);
+                    bindings = { ...bindings, ...parsed };
+                }
+            } catch (e) {
+                console.warn('Gagal memuat mapping dari localStorage:', e);
+            }
+
+            function saveBindings() {
+                try {
+                    localStorage.setItem(MAPPING_STORAGE_KEY, JSON.stringify(bindings));
+                } catch (e) {
+                    console.warn('Gagal menyimpan mapping:', e);
+                }
+            }
+
+            function formatKeyCode(code) {
+                if (!code) return '-';
+                return code
+                    .replace('Digit', '')
+                    .replace('Key', '')
+                    .replace('Semicolon', ';')
+                    .replace('Backquote', '`')
+                    .replace('Space', 'Spc');
+            }
+
+            function formatMidiBinding(m) {
+                if (!m) return '-';
+                const prefix = m.type === 'cc' ? 'CC' : 'N';
+                return `${prefix}${m.num}`;
+            }
+
+            // State Mode Learn (Keyboard atau MIDI)
+            let activeLearn = null; // { actionId, mode: 'key' | 'midi' }
+            let currentMapTab = 'slots-A';
+
+            // ==========================================
+            // 3. WEB MIDI API & SIMULATOR MIDI
+            // ==========================================
+            let midiAccess = null;
+            let connectedMidiInputs = [];
+
+            async function initWebMIDI() {
+                const headerDot = document.getElementById('header-midi-dot');
+                const modalDot = document.getElementById('modal-midi-dot');
+                const modalName = document.getElementById('modal-midi-device-name');
+
+                if (!navigator.requestMIDIAccess) {
+                    if (modalName) modalName.textContent = 'Browser tidak mendukung Web MIDI (Gunakan Simulator / Keyboard)';
+                    return;
+                }
+
+                try {
+                    midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+                    refreshMidiDevices();
+                    midiAccess.onstatechange = () => refreshMidiDevices();
+                } catch (err) {
+                    if (modalName) modalName.textContent = 'Izin Web MIDI ditolak / tidak tersedia';
+                }
+            }
+
+            function refreshMidiDevices() {
+                if (!midiAccess) return;
+                connectedMidiInputs = [];
+                midiAccess.inputs.forEach((input) => {
+                    connectedMidiInputs.push(input);
+                    input.onmidimessage = handleMIDIMessage;
+                });
+
+                const headerDot = document.getElementById('header-midi-dot');
+                const modalDot = document.getElementById('modal-midi-dot');
+                const modalName = document.getElementById('modal-midi-device-name');
+
+                if (connectedMidiInputs.length > 0) {
+                    const names = connectedMidiInputs.map(i => i.name).join(', ');
+                    headerDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+                    if (modalDot) modalDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+                    if (modalName) modalName.textContent = `Terhubung: ${names}`;
+                } else {
+                    headerDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                    if (modalDot) modalDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+                    if (modalName) modalName.textContent = 'Web MIDI Siap — Belum ada hardware MIDI tercolok (Gunakan Simulator / Keyboard)';
+                }
+            }
+
+            function handleMIDIMessage(event) {
+                const [status, data1, data2] = event.data;
+                const command = status & 0xf0;
+                const channel = (status & 0x0f) + 1;
+
+                let msgObj = null;
+                if (command === 0x90 && data2 > 0) {
+                    msgObj = { type: 'note', ch: channel, num: data1, val: data2, isNoteOff: false };
+                } else if (command === 0x80 || (command === 0x90 && data2 === 0)) {
+                    msgObj = { type: 'note', ch: channel, num: data1, val: 0, isNoteOff: true };
+                } else if (command === 0xb0) {
+                    msgObj = { type: 'cc', ch: channel, num: data1, val: data2, isNoteOff: false };
+                }
+
+                if (!msgObj) return;
+
+                const lastMidiEl = document.getElementById('last-midi-msg');
+                if (lastMidiEl) {
+                    lastMidiEl.textContent = `Ch${msgObj.ch} ${msgObj.type.toUpperCase()} #${msgObj.num} (Val:${msgObj.val})`;
+                }
+
+                // Jika sedang dalam mode MIDI Learn
+                if (activeLearn && activeLearn.mode === 'midi' && !msgObj.isNoteOff) {
+                    bindings[activeLearn.actionId].midi = {
+                        type: msgObj.type,
+                        ch: msgObj.ch,
+                        num: msgObj.num
+                    };
+                    saveBindings();
+                    showToast(`MIDI berhasil diikat: ${formatMidiBinding(bindings[activeLearn.actionId].midi)}`);
+                    activeLearn = null;
+                    renderMappingList();
+                    LAYERS.forEach(renderDeckGrid);
+                    updateShortcutBadges();
+                    return;
+                }
+
+                // Eksekusi semua aksi yang terikat ke pesan MIDI ini
+                Object.entries(bindings).forEach(([actionId, bind]) => {
+                    if (!bind.midi) return;
+                    if (bind.midi.type === msgObj.type && bind.midi.ch === msgObj.ch && bind.midi.num === msgObj.num) {
+                        executeMappedAction(actionId, msgObj.val, msgObj.isNoteOff);
+                    }
+                });
+            }
+
+            function executeMappedAction(actionId, midiVal = 127, isRelease = false) {
+                const parts = actionId.split(':');
+
+                // 1. Trigger Slot (slot:A:0)
+                if (parts[0] === 'slot') {
+                    if (isRelease) return;
+                    const layer = parts[1];
+                    const idx = Number(parts[2]);
+                    if (decks[layer] && decks[layer][idx]) {
+                        if (decks[layer][idx].hasMedia) {
+                            triggerClip(layer, idx);
+                        } else {
+                            showToast(`Slot ${layer}${idx + 1} masih kosong (belum diisi media).`, 'error');
+                        }
+                    }
+                    return;
+                }
+
+                // 2. Kontrol Per Layer (layer:A:opacity / eject / mute / next / prev / scale / speed)
+                if (parts[0] === 'layer') {
+                    const layer = parts[1];
+                    const cmd = parts[2];
+                    const norm = midiVal / 127;
+
+                    if (cmd === 'eject' && !isRelease) {
+                        ejectLayer(layer);
+                    } else if (cmd === 'mute' && !isRelease) {
+                        toggleMuteLayer(layer);
+                    } else if (cmd === 'next' && !isRelease) {
+                        stepLayerClip(layer, 1);
+                    } else if (cmd === 'prev' && !isRelease) {
+                        stepLayerClip(layer, -1);
+                    } else if (cmd === 'opacity') {
+                        state.layers[layer].opacity = norm;
+                        const slider = document.getElementById(`opacity-${layer}`);
+                        if (slider) slider.value = Math.round(norm * 100);
+                    } else if (cmd === 'scale') {
+                        const sc = 0.5 + norm * 1.5; // 50% - 200%
+                        state.layers[layer].scale = sc;
+                        const slider = document.getElementById(`scale-${layer}`);
+                        if (slider) slider.value = Math.round(sc * 100);
+                    } else if (cmd === 'speed') {
+                        const sp = 0.25 + norm * 2.25; // 25% - 250%
+                        state.layers[layer].speed = sp;
+                        const slider = document.getElementById(`speed-${layer}`);
+                        if (slider) slider.value = Math.round(sp * 100);
+                        const activeIdx = state.layers[layer].activeSlot;
+                        if (activeIdx >= 0 && decks[layer][activeIdx]?.mediaType === 'video') {
+                            decks[layer][activeIdx].mediaEl.playbackRate = sp * decks[layer][activeIdx].speed;
+                        }
+                    }
+                    return;
+                }
+
+                // 3. Master & FX Controls
+                if (parts[0] === 'master') {
+                    const cmd = parts[1];
+                    const norm = midiVal / 127;
+
+                    if (cmd === 'crossfader') {
+                        state.crossfader = norm;
+                        const pctB = Math.round(norm * 100);
+                        document.getElementById('crossfader').value = pctB;
+                        document.getElementById('crossfader-val').textContent = `${100 - pctB}% A / ${pctB}% B`;
+                    } else if (cmd === 'blackout' && !isRelease) {
+                        toggleBlackout();
+                    } else if (cmd === 'flash') {
+                        state.flash = !isRelease;
+                    } else if (cmd === 'strobe' && !isRelease) {
+                        toggleStrobe();
+                    } else if (cmd === 'tap' && !isRelease) {
+                        triggerTapTempo();
+                    } else if (cmd === 'rgbborder' && !isRelease) {
+                        const cb = document.getElementById('rgb-border-enabled');
+                        cb.checked = !cb.checked;
+                        cb.dispatchEvent(new Event('change'));
+                    }
+                }
+            }
+
+            function updateShortcutBadges() {
+                const bOut = document.getElementById('badge-map-blackout');
+                const bFlash = document.getElementById('badge-map-flash');
+                const bStrobe = document.getElementById('badge-map-strobe');
+                if (bOut) bOut.textContent = formatKeyCode(bindings['master:blackout']?.key);
+                if (bFlash) bFlash.textContent = formatKeyCode(bindings['master:flash']?.key);
+                if (bStrobe) bStrobe.textContent = formatKeyCode(bindings['master:strobe']?.key);
+            }
+
+            // ==========================================
+            // 4. INDEXEDDB PERSISTENT MEDIA STORAGE
+            // ==========================================
+            const DB_NAME = 'WebVJPersonalStudioDB';
+            const DB_VERSION = 1;
+            const STORE_NAME = 'media_slots';
+            let db = null;
+
+            function initIndexedDB() {
+                return new Promise((resolve) => {
+                    const request = indexedDB.open(DB_NAME, DB_VERSION);
+                    request.onupgradeneeded = (e) => {
+                        const database = e.target.result;
+                        if (!database.objectStoreNames.contains(STORE_NAME)) {
+                            database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                        }
+                    };
+                    request.onsuccess = (e) => {
+                        db = e.target.result;
+                        resolve(db);
+                    };
+                    request.onerror = () => resolve(null);
+                });
+            }
+
+            function saveSlotToDB(slot, fileBlob) {
+                if (!db) return Promise.resolve();
+                return new Promise((resolve) => {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    const store = tx.objectStore(STORE_NAME);
+                    const record = {
+                        id: slot.id,
+                        layer: slot.layer,
+                        index: slot.index,
+                        name: slot.name,
+                        mediaType: slot.mediaType,
+                        mimeType: slot.mimeType,
+                        speed: slot.speed,
+                        loop: slot.loop,
+                        blob: fileBlob
+                    };
+                    store.put(record);
+                    tx.oncomplete = () => {
+                        updateStorageBadge();
+                        resolve();
+                    };
+                    tx.onerror = () => resolve();
+                });
+            }
+
+            function updateSlotMetadataInDB(slot) {
+                if (!db) return Promise.resolve();
+                return new Promise((resolve) => {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    const store = tx.objectStore(STORE_NAME);
+                    const getReq = store.get(slot.id);
+                    getReq.onsuccess = () => {
+                        const data = getReq.result;
+                        if (data) {
+                            data.name = slot.name;
+                            data.speed = slot.speed;
+                            data.loop = slot.loop;
+                            store.put(data);
+                        }
+                    };
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => resolve();
+                });
+            }
+
+            function deleteSlotFromDB(slotId) {
+                if (!db) return Promise.resolve();
+                return new Promise((resolve) => {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    tx.objectStore(STORE_NAME).delete(slotId);
+                    tx.oncomplete = () => {
+                        updateStorageBadge();
+                        resolve();
+                    };
+                    tx.onerror = () => resolve();
+                });
+            }
+
+            function clearAllFromDB() {
+                if (!db) return Promise.resolve();
+                return new Promise((resolve) => {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    tx.objectStore(STORE_NAME).clear();
+                    tx.oncomplete = () => {
+                        updateStorageBadge();
+                        resolve();
+                    };
+                    tx.onerror = () => resolve();
+                });
+            }
+
+            async function restoreMediaFromDB() {
+                if (!db) return;
+                return new Promise((resolve) => {
+                    const tx = db.transaction(STORE_NAME, 'readonly');
+                    const store = tx.objectStore(STORE_NAME);
+                    const req = store.getAll();
+                    req.onsuccess = async () => {
+                        const records = req.result || [];
+                        for (const rec of records) {
+                            const { layer, index } = rec;
+                            while (decks[layer].length <= index) {
+                                decks[layer].push(createEmptySlot(layer, decks[layer].length));
+                            }
+                            if (rec.blob) {
+                                await attachBlobToSlot(layer, index, rec.blob, {
+                                    name: rec.name,
+                                    speed: rec.speed ?? 1.0,
+                                    loop: rec.loop ?? true,
+                                    skipSave: true
+                                });
+                            }
+                        }
+                        LAYERS.forEach(renderDeckGrid);
+                        updateStorageBadge();
+                        if (records.length > 0) {
+                            showToast(`${records.length} media pribadi dipulihkan dari penyimpanan lokal.`);
+                        }
+                        resolve();
+                    };
+                    req.onerror = () => resolve();
+                });
+            }
+
+            function updateStorageBadge() {
+                let count = 0;
+                let totalSlots = 0;
+                LAYERS.forEach(l => {
+                    totalSlots += decks[l].length;
+                    decks[l].forEach(s => { if (s.hasMedia) count++; });
+                });
+                const badge = document.getElementById('storage-usage-text');
+                if (badge) badge.textContent = `DB: ${count}/${totalSlots} Slot`;
+
+                const hint = document.getElementById('empty-stage-hint');
+                const anyActive = LAYERS.some(l => state.layers[l].activeSlot >= 0);
+                if (hint) {
+                    hint.classList.toggle('hidden', anyActive);
+                }
+            }
+
+            // ==========================================
+            // 5. SETUP MASTER CANVAS & BUFFER PER LAYER
+            // ==========================================
+            const masterCanvas = document.getElementById('master-canvas');
+            const masterCtx = masterCanvas.getContext('2d', { alpha: false });
+
+            const compCanvas = document.createElement('canvas');
+            const compCtx = compCanvas.getContext('2d');
+            const freezeCanvas = document.createElement('canvas');
+            const freezeCtx = freezeCanvas.getContext('2d');
+            const pixelCanvas = document.createElement('canvas');
+            const pixelCtx = pixelCanvas.getContext('2d');
+
+            const layerBuffers = {
+                A: document.createElement('canvas'),
+                B: document.createElement('canvas'),
+                C: document.createElement('canvas')
+            };
+            const layerCtxs = {
+                A: layerBuffers.A.getContext('2d'),
+                B: layerBuffers.B.getContext('2d'),
+                C: layerBuffers.C.getContext('2d')
+            };
+
+            function updateCanvasResolution(resStr) {
+                const [w, h] = resStr.split('x').map(Number);
+                state.width = w;
+                state.height = h;
+                masterCanvas.width = w;
+                masterCanvas.height = h;
+                compCanvas.width = w;
+                compCanvas.height = h;
+                freezeCanvas.width = w;
+                freezeCanvas.height = h;
+                LAYERS.forEach(l => {
+                    layerBuffers[l].width = w;
+                    layerBuffers[l].height = h;
+                });
+            }
+            updateCanvasResolution('1920x1080');
+
+            // ==========================================
+            // 6. PEMUATAN MEDIA PRIBADI KE SLOT
+            // ==========================================
+            async function attachBlobToSlot(layer, index, fileOrBlob, options = {}) {
+                const slot = decks[layer][index];
+                if (!slot) return;
+
+                if (slot.objectUrl) {
+                    URL.revokeObjectURL(slot.objectUrl);
+                }
+                if (slot.mediaEl && slot.mediaType === 'video') {
+                    slot.mediaEl.pause();
+                    slot.mediaEl.src = '';
+                }
+
+                const mime = fileOrBlob.type || '';
+                const isVideo = mime.startsWith('video/');
+                const url = URL.createObjectURL(fileOrBlob);
+                const cleanName = options.name || (fileOrBlob.name ? fileOrBlob.name.replace(/\.[^/.]+$/, '') : `Media ${layer}${index + 1}`);
+
+                slot.name = cleanName;
+                slot.mimeType = mime;
+                slot.objectUrl = url;
+                slot.speed = options.speed ?? 1.0;
+                slot.loop = options.loop ?? true;
+
+                if (isVideo) {
+                    const video = document.createElement('video');
+                    video.src = url;
+                    video.loop = slot.loop;
+                    video.muted = true;
+                    video.playsInline = true;
+                    video.crossOrigin = 'anonymous';
+                    video.preload = 'auto';
+
+                    await new Promise((res) => {
+                        video.onloadeddata = () => res();
+                        video.onerror = () => res();
+                        setTimeout(res, 2000);
+                    });
+
+                    slot.mediaType = 'video';
+                    slot.mediaEl = video;
+                    slot.hasMedia = true;
+                } else {
+                    const img = new Image();
+                    img.src = url;
+                    await new Promise((res) => {
+                        img.onload = () => res();
+                        img.onerror = () => res();
+                    });
+                    slot.mediaType = 'image';
+                    slot.mediaEl = img;
+                    slot.hasMedia = true;
+                }
+
+                if (!options.skipSave) {
+                    await saveSlotToDB(slot, fileOrBlob);
+                }
+
+                if (state.layers[layer].activeSlot === index) {
+                    triggerClip(layer, index);
+                } else {
+                    renderDeckGrid(layer);
+                }
+                updateStorageBadge();
+            }
+
+            async function handleBulkFilesImport(files) {
+                const validFiles = Array.from(files).filter(f => f.type.startsWith('video/') || f.type.startsWith('image/'));
+                if (validFiles.length === 0) {
+                    showToast('Format file tidak didukung. Pilih MP4, WebM, MOV, GIF, PNG, JPG, WebP, atau SVG.', 'error');
+                    return;
+                }
+
+                let placedCount = 0;
+                for (const file of validFiles) {
+                    let targetLayer = null;
+                    let targetIndex = -1;
+
+                    for (const l of LAYERS) {
+                        const emptyIdx = decks[l].findIndex(s => !s.hasMedia);
+                        if (emptyIdx !== -1) {
+                            targetLayer = l;
+                            targetIndex = emptyIdx;
+                            break;
+                        }
+                    }
+
+                    if (!targetLayer) {
+                        targetLayer = 'A';
+                        targetIndex = decks.A.length;
+                        decks.A.push(createEmptySlot('A', targetIndex));
+                    }
+
+                    await attachBlobToSlot(targetLayer, targetIndex, file);
+                    placedCount++;
+                }
+
+                LAYERS.forEach(renderDeckGrid);
+                showToast(`${placedCount} file media berhasil dimuat ke deck Anda.`);
+            }
+
+            function clearSingleSlot(layer, index) {
+                const slot = decks[layer][index];
+                if (!slot) return;
+
+                if (state.layers[layer].activeSlot === index) {
+                    state.layers[layer].activeSlot = -1;
+                }
+
+                if (slot.objectUrl) URL.revokeObjectURL(slot.objectUrl);
+                if (slot.mediaEl && slot.mediaType === 'video') {
+                    slot.mediaEl.pause();
+                    slot.mediaEl.src = '';
+                }
+
+                decks[layer][index] = createEmptySlot(layer, index);
+                deleteSlotFromDB(slot.id);
+                renderDeckGrid(layer);
+                updateStorageBadge();
+                showToast(`Slot ${layer}${index + 1} dikosongkan.`);
+            }
+
+            // ==========================================
+            // 7. RENDER 10 SLOT PERMANEN PER LAYER
+            // ==========================================
+            let pendingUploadTarget = null;
+
+            function renderDeckGrid(layer) {
+                const gridEl = document.getElementById(`deck-grid-${layer}`);
+                if (!gridEl) return;
+                gridEl.innerHTML = '';
+
+                decks[layer].forEach((slot, idx) => {
+                    const isActive = state.layers[layer].activeSlot === idx;
+                    const bind = bindings[`slot:${layer}:${idx}`] || { key: null, midi: null };
+                    const keyLabel = formatKeyCode(bind.key);
+                    const midiLabel = formatMidiBinding(bind.midi);
+
+                    const card = document.createElement('div');
+                    card.className = `group relative rounded-lg bg-[#161926] border-2 ${isActive ? `clip-active-${layer}` : 'border-[#242838] hover:border-slate-500'} overflow-hidden transition-all flex flex-col justify-between h-28 cursor-pointer`;
+
+                    // Drag & Drop per Slot
+                    card.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        card.classList.add('drag-over-target');
+                    });
+                    card.addEventListener('dragleave', () => {
+                        card.classList.remove('drag-over-target');
+                    });
+                    card.addEventListener('drop', async (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        card.classList.remove('drag-over-target');
+                        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                            await attachBlobToSlot(layer, idx, e.dataTransfer.files[0]);
+                            showToast(`Dimuat ke Slot ${layer}${idx + 1}.`);
+                        }
+                    });
+
+                    // Klik Kartu: Trigger jika terisi, atau buka file picker jika kosong
+                    card.addEventListener('click', (e) => {
+                        if (e.target.closest('button')) return;
+                        if (slot.hasMedia) {
+                            triggerClip(layer, idx);
+                        } else {
+                            openFilePickerForSlot(layer, idx);
+                        }
+                    });
+
+                    // Header Slot: Nomor Slot + Badge Key & MIDI + Tombol Hapus/Edit
+                    const topBar = document.createElement('div');
+                    topBar.className = 'relative z-10 flex items-center justify-between px-1.5 py-1 bg-black/75 backdrop-blur-xs gap-1';
+
+                    const badgeColor = layer === 'A' ? 'text-cyan-400' : (layer === 'B' ? 'text-amber-400' : 'text-emerald-400');
+
+                    topBar.innerHTML = `
+                        <div class="flex items-center gap-1 min-w-0">
+                            <span class="text-[10px] font-mono-tech font-bold ${badgeColor} shrink-0">${layer}${idx + 1}</span>
+                            ${keyLabel !== '-' ? `<span class="text-[9px] font-mono-tech px-1 rounded bg-slate-800 border border-slate-600 text-slate-200 truncate" title="Keyboard Shortcut">${keyLabel}</span>` : ''}
+                            ${midiLabel !== '-' ? `<span class="text-[9px] font-mono-tech px-1 rounded bg-indigo-950 border border-indigo-500/50 text-indigo-300 truncate" title="MIDI Note/CC">${midiLabel}</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-0.5 shrink-0">
+                            <button type="button" class="btn-map-slot px-1 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/45 text-[9px] font-mono-tech text-indigo-300" title="Atur Shortcut Keyboard & MIDI Slot ${layer}${idx + 1}">
+                                Map
+                            </button>
+                            ${slot.hasMedia ? `
+                            <button type="button" class="btn-edit-slot p-0.5 rounded hover:bg-white/20 text-slate-300 hover:text-white" title="Pengaturan Klip">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                </svg>
+                            </button>
+                            <button type="button" class="btn-del-slot p-0.5 rounded hover:bg-rose-600/80 text-rose-400 hover:text-white" title="Hapus Video dari Slot">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                            ` : ''}
+                        </div>
+                    `;
+
+                    topBar.querySelector('.btn-map-slot').addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openMappingModal(`slots-${layer}`, `slot:${layer}:${idx}`);
+                    });
+
+                    if (slot.hasMedia) {
+                        topBar.querySelector('.btn-edit-slot').addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            openClipSettingsModal(layer, idx);
+                        });
+                        topBar.querySelector('.btn-del-slot').addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            clearSingleSlot(layer, idx);
+                        });
+                    }
+
+                    // Area Tengah Slot: Thumbnail Media atau Dropzone Kosong
+                    const bodyArea = document.createElement('div');
+                    bodyArea.className = 'absolute inset-0 flex items-center justify-center bg-[#0d1018]';
+
+                    if (slot.hasMedia && slot.objectUrl) {
+                        if (slot.mediaType === 'video') {
+                            const thumbVid = document.createElement('video');
+                            thumbVid.src = slot.objectUrl;
+                            thumbVid.muted = true;
+                            thumbVid.playsInline = true;
+                            thumbVid.preload = 'metadata';
+                            thumbVid.className = 'w-full h-full object-cover opacity-85 group-hover:opacity-100 transition';
+                            thumbVid.onloadeddata = () => {
+                                try { thumbVid.currentTime = Math.min(0.5, thumbVid.duration / 3); } catch (_) {}
+                            };
+                            bodyArea.appendChild(thumbVid);
+                        } else {
+                            const thumbImg = document.createElement('img');
+                            thumbImg.src = slot.objectUrl;
+                            thumbImg.className = 'w-full h-full object-cover opacity-85 group-hover:opacity-100 transition';
+                            bodyArea.appendChild(thumbImg);
+                        }
+                    } else {
+                        bodyArea.innerHTML = `
+                            <div class="flex flex-col items-center justify-center text-slate-500 group-hover:text-cyan-400 transition pt-3">
+                                <svg class="w-4 h-4 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                </svg>
+                                <span class="text-[10px] font-medium">+ Upload / Drop</span>
+                            </div>
+                        `;
+                    }
+
+                    // Footer Slot: Nama Klip & Tipe Media
+                    const bottomBar = document.createElement('div');
+                    bottomBar.className = 'relative z-10 px-2 py-1 bg-gradient-to-t from-black/95 via-black/75 to-transparent flex items-center justify-between gap-1';
+                    const typeTag = slot.hasMedia ? (slot.mediaType === 'video' ? 'VID' : 'IMG') : 'KOSONG';
+                    bottomBar.innerHTML = `
+                        <span class="text-[10px] font-medium truncate ${slot.hasMedia ? 'text-white' : 'text-slate-500'}">${slot.hasMedia ? slot.name : `Slot ${layer}${idx + 1}`}</span>
+                        <span class="text-[8px] font-mono-tech uppercase px-1 rounded ${slot.hasMedia ? 'bg-white/15 text-slate-200' : 'text-slate-600'}">${typeTag}</span>
+                    `;
+
+                    card.appendChild(bodyArea);
+                    card.appendChild(topBar);
+                    card.appendChild(bottomBar);
+                    gridEl.appendChild(card);
+                });
+            }
+
+            // ==========================================
+            // 8. PEMICU KLIP, KONTROL LAYER & AUTO-PILOT
+            // ==========================================
+            function triggerClip(layer, index) {
+                const slot = decks[layer][index];
+                if (!slot || !slot.hasMedia) return;
+
+                const prevIdx = state.layers[layer].activeSlot;
+                if (prevIdx !== -1 && prevIdx !== index && decks[layer][prevIdx]?.mediaType === 'video') {
+                    decks[layer][prevIdx].mediaEl.pause();
+                }
+
+                state.layers[layer].activeSlot = index;
+
+                if (slot.mediaType === 'video' && slot.mediaEl) {
+                    slot.mediaEl.loop = slot.loop;
+                    slot.mediaEl.playbackRate = state.layers[layer].speed * slot.speed;
+                    slot.mediaEl.play().catch(() => {});
+                }
+
+                renderDeckGrid(layer);
+                updateStorageBadge();
+            }
+
+            function ejectLayer(layer) {
+                const activeIdx = state.layers[layer].activeSlot;
+                if (activeIdx !== -1 && decks[layer][activeIdx]?.mediaType === 'video') {
+                    decks[layer][activeIdx].mediaEl.pause();
+                }
+                state.layers[layer].activeSlot = -1;
+                renderDeckGrid(layer);
+                updateStorageBadge();
+            }
+
+            function toggleMuteLayer(layer) {
+                state.layers[layer].muted = !state.layers[layer].muted;
+                const btn = document.getElementById(`btn-mute-${layer}`);
+                if (btn) {
+                    btn.classList.toggle('bg-amber-600', state.layers[layer].muted);
+                    btn.classList.toggle('text-white', state.layers[layer].muted);
+                    btn.textContent = state.layers[layer].muted ? 'MUTED' : 'Mute';
+                }
+            }
+
+            function stepLayerClip(layer, dir = 1) {
+                const filledIndices = decks[layer].map((s, idx) => s.hasMedia ? idx : -1).filter(i => i !== -1);
+                if (filledIndices.length === 0) return;
+                const current = state.layers[layer].activeSlot;
+                const pos = filledIndices.indexOf(current);
+                const nextPos = (pos + dir + filledIndices.length) % filledIndices.length;
+                triggerClip(layer, filledIndices[nextPos]);
+            }
+
+            function advanceAutoPilot() {
+                LAYERS.forEach(layer => {
+                    const filledIndices = decks[layer].map((s, idx) => s.hasMedia ? idx : -1).filter(i => i !== -1);
+                    if (filledIndices.length > 0) {
+                        const current = state.layers[layer].activeSlot;
+                        const pos = filledIndices.indexOf(current);
+                        const nextIdx = filledIndices[(pos + 1) % filledIndices.length];
+                        triggerClip(layer, nextIdx);
+                    }
+                });
+            }
+
+            // ==========================================
+            // 9. MODAL PENGATURAN KLIP & FILE PICKERS
+            // ==========================================
+            const singleFileInput = document.getElementById('single-file-input');
+            const bulkFileInput = document.getElementById('bulk-file-input');
+            let editingSlotRef = null;
+
+            function openFilePickerForSlot(layer, index) {
+                pendingUploadTarget = { layer, index };
+                singleFileInput.value = '';
+                singleFileInput.click();
+            }
+
+            singleFileInput.addEventListener('change', async (e) => {
+                if (e.target.files && e.target.files[0] && pendingUploadTarget) {
+                    const { layer, index } = pendingUploadTarget;
+                    await attachBlobToSlot(layer, index, e.target.files[0]);
+                    showToast(`Media dimuat ke Slot ${layer}${index + 1}.`);
+                    pendingUploadTarget = null;
+                }
+            });
+
+            document.getElementById('btn-bulk-import').addEventListener('click', () => {
+                bulkFileInput.value = '';
+                bulkFileInput.click();
+            });
+
+            bulkFileInput.addEventListener('change', async (e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                    await handleBulkFilesImport(e.target.files);
+                }
+            });
+
+            function openClipSettingsModal(layer, index) {
+                const slot = decks[layer][index];
+                if (!slot || !slot.hasMedia) return;
+                editingSlotRef = { layer, index };
+
+                document.getElementById('modal-clip-name').value = slot.name;
+                const spdPct = Math.round(slot.speed * 100);
+                document.getElementById('modal-clip-speed').value = spdPct;
+                document.getElementById('modal-speed-val').textContent = `${slot.speed.toFixed(2)}x`;
+                document.getElementById('modal-clip-loop').checked = slot.loop;
+
+                document.getElementById('clip-settings-modal').classList.remove('hidden');
+            }
+
+            document.getElementById('modal-clip-speed').addEventListener('input', (e) => {
+                const val = e.target.value / 100;
+                document.getElementById('modal-speed-val').textContent = `${val.toFixed(2)}x`;
+            });
+
+            document.getElementById('btn-close-modal').addEventListener('click', () => {
+                document.getElementById('clip-settings-modal').classList.add('hidden');
+            });
+
+            document.getElementById('btn-modal-save').addEventListener('click', async () => {
+                if (!editingSlotRef) return;
+                const { layer, index } = editingSlotRef;
+                const slot = decks[layer][index];
+
+                slot.name = document.getElementById('modal-clip-name').value.trim() || slot.name;
+                slot.speed = document.getElementById('modal-clip-speed').value / 100;
+                slot.loop = document.getElementById('modal-clip-loop').checked;
+
+                if (slot.mediaType === 'video' && slot.mediaEl) {
+                    slot.mediaEl.loop = slot.loop;
+                    slot.mediaEl.playbackRate = state.layers[layer].speed * slot.speed;
+                }
+
+                await updateSlotMetadataInDB(slot);
+                renderDeckGrid(layer);
+                document.getElementById('clip-settings-modal').classList.add('hidden');
+                showToast('Pengaturan klip disimpan.');
+            });
+
+            document.getElementById('btn-modal-replace').addEventListener('click', () => {
+                if (!editingSlotRef) return;
+                const { layer, index } = editingSlotRef;
+                document.getElementById('clip-settings-modal').classList.add('hidden');
+                openFilePickerForSlot(layer, index);
+            });
+
+            document.getElementById('btn-modal-delete-media').addEventListener('click', () => {
+                if (!editingSlotRef) return;
+                const { layer, index } = editingSlotRef;
+                clearSingleSlot(layer, index);
+                document.getElementById('clip-settings-modal').classList.add('hidden');
+            });
+
+            // Bersihkan Semua Media
+            document.getElementById('btn-clear-all').addEventListener('click', () => {
+                document.getElementById('clear-confirm-modal').classList.remove('hidden');
+            });
+            document.getElementById('btn-cancel-clear').addEventListener('click', () => {
+                document.getElementById('clear-confirm-modal').classList.add('hidden');
+            });
+            document.getElementById('btn-confirm-clear').addEventListener('click', async () => {
+                LAYERS.forEach(l => {
+                    state.layers[l].activeSlot = -1;
+                    decks[l].forEach(s => {
+                        if (s.objectUrl) URL.revokeObjectURL(s.objectUrl);
+                        if (s.mediaEl && s.mediaType === 'video') {
+                            s.mediaEl.pause();
+                            s.mediaEl.src = '';
+                        }
+                    });
+                    decks[l] = Array.from({ length: DEFAULT_SLOTS_PER_LAYER }, (_, i) => createEmptySlot(l, i));
+                    renderDeckGrid(l);
+                });
+                await clearAllFromDB();
+                updateStorageBadge();
+                document.getElementById('clear-confirm-modal').classList.add('hidden');
+                showToast('Semua media telah dibersihkan dan 30 slot siap diisi ulang.');
+            });
+
+            // Drag & Drop Global ke Jendela Browser
+            window.addEventListener('dragover', (e) => e.preventDefault());
+            window.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    await handleBulkFilesImport(e.dataTransfer.files);
+                }
+            });
+
+            // ==========================================
+            // 10. UI MODAL MAPPING SHORTCUT & MIDI LEARN
+            // ==========================================
+            const mappingModal = document.getElementById('mapping-modal');
+            const mappingListContainer = document.getElementById('mapping-list-container');
+
+            function openMappingModal(tab = 'slots-A', highlightActionId = null) {
+                currentMapTab = tab;
+                activeLearn = null;
+                updateMapTabStyles();
+                renderMappingList(highlightActionId);
+                mappingModal.classList.remove('hidden');
+                refreshMidiDevices();
+            }
+
+            function updateMapTabStyles() {
+                document.querySelectorAll('.map-tab-btn').forEach(btn => {
+                    const isSelected = btn.dataset.mapTab === currentMapTab;
+                    btn.className = isSelected
+                        ? 'map-tab-btn px-3 py-1.5 rounded-t-lg text-xs font-bold bg-cyan-500/20 text-cyan-300 border-t border-x border-cyan-500/40'
+                        : 'map-tab-btn px-3 py-1.5 rounded-t-lg text-xs font-semibold text-slate-400 hover:text-white';
+                });
+            }
+
+            document.querySelectorAll('.map-tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    currentMapTab = btn.dataset.mapTab;
+                    activeLearn = null;
+                    updateMapTabStyles();
+                    renderMappingList();
+                });
+            });
+
+            function getActionsForCurrentTab() {
+                if (currentMapTab.startsWith('slots-')) {
+                    const layer = currentMapTab.split('-')[1];
+                    return decks[layer].map((slot, idx) => ({
+                        id: `slot:${layer}:${idx}`,
+                        label: `Trigger Slot ${layer}${idx + 1}`,
+                        sub: slot.hasMedia ? slot.name : 'Slot Kosong',
+                        type: 'Trigger'
+                    }));
+                }
+
+                if (currentMapTab === 'layers') {
+                    const items = [];
+                    LAYERS.forEach(l => {
+                        items.push({ id: `layer:${l}:opacity`, label: `Layer ${l} — Opacity Fader`, sub: 'MIDI CC (0–127) untuk transparansi layer', type: 'Fader CC' });
+                        items.push({ id: `layer:${l}:scale`, label: `Layer ${l} — Zoom / Scale`, sub: 'MIDI CC (0–127) untuk ukuran visual', type: 'Knob CC' });
+                        items.push({ id: `layer:${l}:speed`, label: `Layer ${l} — Kecepatan Video`, sub: 'MIDI CC (0–127) untuk speed playback', type: 'Knob CC' });
+                        items.push({ id: `layer:${l}:eject`, label: `Layer ${l} — Eject / Stop Layer`, sub: 'Tombol / MIDI Note untuk menghentikan layer', type: 'Button' });
+                        items.push({ id: `layer:${l}:mute`, label: `Layer ${l} — Mute / Sembunyikan`, sub: 'Tombol / MIDI Note untuk mute sementara', type: 'Button' });
+                        items.push({ id: `layer:${l}:next`, label: `Layer ${l} — Klip Berikutnya`, sub: 'Pindah ke slot terisi berikutnya', type: 'Button' });
+                        items.push({ id: `layer:${l}:prev`, label: `Layer ${l} — Klip Sebelumnya`, sub: 'Pindah ke slot terisi sebelumnya', type: 'Button' });
+                    });
+                    return items;
+                }
+
+                if (currentMapTab === 'master') {
+                    return [
+                        { id: 'master:crossfader', label: 'Master Crossfader A / B', sub: 'MIDI CC Fader utama transisi Layer A & B', type: 'Fader CC' },
+                        { id: 'master:blackout', label: 'Blackout Layar', sub: 'Gelapkan seluruh layar output seketika', type: 'Button' },
+                        { id: 'master:flash', label: 'White Flash (Tahan)', sub: 'Kilatan cahaya putih saat ditahan', type: 'Momentary' },
+                        { id: 'master:strobe', label: 'Strobe Otomatis', sub: 'Aktif/nonaktif kedipan strobe cepat', type: 'Button' },
+                        { id: 'master:tap', label: 'Tap Tempo BPM', sub: 'Ketuk irama musik untuk menyamakan BPM', type: 'Button' },
+                        { id: 'master:rgbborder', label: 'Toggle Bingkai RGB LCD', sub: 'Nyalakan / matikan bingkai LED berjalan', type: 'Button' }
+                    ];
+                }
+
+                return [];
+            }
+
+            function renderMappingList(highlightActionId = null) {
+                mappingListContainer.innerHTML = '';
+
+                // Tab Khusus Simulator MIDI Virtual (Agar bisa diuji walau tanpa hardware MIDI fisik)
+                if (currentMapTab === 'virtual-midi') {
+                    const simWrap = document.createElement('div');
+                    simWrap.className = 'space-y-4';
+                    simWrap.innerHTML = `
+                        <div class="bg-[#10121b] border border-indigo-500/30 rounded-lg p-3.5 text-xs text-slate-300">
+                            <p class="font-bold text-indigo-300 mb-1">Simulator MIDI Controller Virtual (Channel 1)</p>
+                            <p class="text-[11px] text-slate-400">Gunakan pad dan fader virtual di bawah untuk menguji perintah MIDI Note & CC secara langsung tanpa perangkat hardware eksternal.</p>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="bg-[#10121b] border border-[#242838] rounded-lg p-3">
+                                <span class="block text-xs font-bold text-cyan-400 mb-2">Virtual MIDI Pads — Layer A (Note 36–45)</span>
+                                <div class="grid grid-cols-5 gap-1.5" id="sim-pads-A"></div>
+                            </div>
+                            <div class="bg-[#10121b] border border-[#242838] rounded-lg p-3">
+                                <span class="block text-xs font-bold text-amber-400 mb-2">Virtual MIDI Pads — Layer B (Note 48–57)</span>
+                                <div class="grid grid-cols-5 gap-1.5" id="sim-pads-B"></div>
+                            </div>
+                        </div>
+                        <div class="bg-[#10121b] border border-[#242838] rounded-lg p-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-cyan-300 mb-1">CC #1 (Opacity A)</label>
+                                <input type="range" min="0" max="127" value="127" oninput="window.webVJ.simulateMIDI(0xB0, 1, Number(this.value))" class="w-full">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-amber-300 mb-1">CC #2 (Opacity B)</label>
+                                <input type="range" min="0" max="127" value="127" oninput="window.webVJ.simulateMIDI(0xB0, 2, Number(this.value))" class="w-full">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-emerald-300 mb-1">CC #3 (Opacity C)</label>
+                                <input type="range" min="0" max="127" value="127" oninput="window.webVJ.simulateMIDI(0xB0, 3, Number(this.value))" class="w-full">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-white mb-1">CC #8 (Crossfader)</label>
+                                <input type="range" min="0" max="127" value="64" oninput="window.webVJ.simulateMIDI(0xB0, 8, Number(this.value))" class="w-full">
+                            </div>
+                        </div>
+                    `;
+                    mappingListContainer.appendChild(simWrap);
+
+                    ['A', 'B'].forEach((l, lIdx) => {
+                        const container = simWrap.querySelector(`#sim-pads-${l}`);
+                        for (let i = 0; i < 10; i++) {
+                            const note = 36 + (lIdx * 12) + i;
+                            const btn = document.createElement('button');
+                            btn.className = 'py-2 rounded bg-[#161926] hover:bg-indigo-600 text-xs font-mono-tech font-bold text-slate-200 border border-[#242838] transition active:scale-95';
+                            btn.textContent = `${l}${i + 1} (N${note})`;
+                            btn.addEventListener('click', () => {
+                                handleMIDIMessage({ data: [0x90, note, 127] });
+                            });
+                            container.appendChild(btn);
+                        }
+                    });
+                    return;
+                }
+
+                const actions = getActionsForCurrentTab();
+                actions.forEach(item => {
+                    if (!bindings[item.id]) bindings[item.id] = { key: null, midi: null };
+                    const b = bindings[item.id];
+                    const isLearningKey = activeLearn && activeLearn.actionId === item.id && activeLearn.mode === 'key';
+                    const isLearningMidi = activeLearn && activeLearn.actionId === item.id && activeLearn.mode === 'midi';
+
+                    const row = document.createElement('div');
+                    row.className = `flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[#10121b] border ${highlightActionId === item.id ? 'border-cyan-400 bg-cyan-950/20' : 'border-[#242838]'}`;
+
+                    row.innerHTML = `
+                        <div class="min-w-[180px]">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold text-white">${item.label}</span>
+                                <span class="text-[9px] font-mono-tech px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">${item.type}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 truncate max-w-xs">${item.sub}</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <!-- Keyboard Binding -->
+                            <div class="flex items-center gap-1 bg-[#08090d] border border-[#242838] rounded-lg px-2 py-1">
+                                <span class="text-[10px] text-slate-500">Key:</span>
+                                <span class="font-mono-tech text-xs font-bold text-cyan-300 min-w-[38px] text-center">${formatKeyCode(b.key)}</span>
+                                <button type="button" class="btn-learn-key px-2 py-0.5 rounded text-[10px] font-bold ${isLearningKey ? 'learning-active text-rose-300' : 'bg-[#161926] hover:bg-cyan-600 text-slate-300 hover:text-white'} transition">
+                                    ${isLearningKey ? 'Tekan Key...' : 'Learn'}
+                                </button>
+                                ${b.key ? `<button type="button" class="btn-clear-key text-slate-500 hover:text-rose-400 px-1 text-xs" title="Hapus Key">×</button>` : ''}
+                            </div>
+
+                            <!-- MIDI Binding -->
+                            <div class="flex items-center gap-1 bg-[#08090d] border border-[#242838] rounded-lg px-2 py-1">
+                                <span class="text-[10px] text-slate-500">MIDI:</span>
+                                <span class="font-mono-tech text-xs font-bold text-amber-300 min-w-[54px] text-center">${b.midi ? `Ch${b.midi.ch} ${formatMidiBinding(b.midi)}` : '-'}</span>
+                                <button type="button" class="btn-learn-midi px-2 py-0.5 rounded text-[10px] font-bold ${isLearningMidi ? 'learning-active text-rose-300' : 'bg-[#161926] hover:bg-indigo-600 text-slate-300 hover:text-white'} transition">
+                                    ${isLearningMidi ? 'Gerakkan MIDI...' : 'MIDI Learn'}
+                                </button>
+                                ${b.midi ? `<button type="button" class="btn-clear-midi text-slate-500 hover:text-rose-400 px-1 text-xs" title="Hapus MIDI">×</button>` : ''}
+                            </div>
+                        </div>
+                    `;
+
+                    row.querySelector('.btn-learn-key').addEventListener('click', () => {
+                        activeLearn = isLearningKey ? null : { actionId: item.id, mode: 'key' };
+                        renderMappingList(item.id);
+                    });
+
+                    row.querySelector('.btn-learn-midi').addEventListener('click', () => {
+                        activeLearn = isLearningMidi ? null : { actionId: item.id, mode: 'midi' };
+                        renderMappingList(item.id);
+                    });
+
+                    const clearKeyBtn = row.querySelector('.btn-clear-key');
+                    if (clearKeyBtn) {
+                        clearKeyBtn.addEventListener('click', () => {
+                            bindings[item.id].key = null;
+                            saveBindings();
+                            renderMappingList();
+                            LAYERS.forEach(renderDeckGrid);
+                            updateShortcutBadges();
+                        });
+                    }
+
+                    const clearMidiBtn = row.querySelector('.btn-clear-midi');
+                    if (clearMidiBtn) {
+                        clearMidiBtn.addEventListener('click', () => {
+                            bindings[item.id].midi = null;
+                            saveBindings();
+                            renderMappingList();
+                            LAYERS.forEach(renderDeckGrid);
+                        });
+                    }
+
+                    mappingListContainer.appendChild(row);
+                });
+            }
+
+            document.getElementById('btn-open-mapping').addEventListener('click', () => openMappingModal('slots-A'));
+            document.getElementById('btn-close-mapping-modal').addEventListener('click', () => {
+                activeLearn = null;
+                mappingModal.classList.add('hidden');
+            });
+            document.getElementById('btn-done-mapping').addEventListener('click', () => {
+                activeLearn = null;
+                saveBindings();
+                mappingModal.classList.add('hidden');
+                showToast('Konfigurasi Shortcut & MIDI berhasil disimpan.');
+            });
+            document.getElementById('btn-refresh-midi').addEventListener('click', () => {
+                initWebMIDI();
+                showToast('Memindai ulang perangkat MIDI...');
+            });
+
+            // Export / Import / Reset Mapping JSON
+            document.getElementById('btn-export-mapping').addEventListener('click', () => {
+                const blob = new Blob([JSON.stringify(bindings, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'webvj-midi-keyboard-mapping.json';
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast('File JSON mapping diunduh.');
+            });
+
+            const importMappingInput = document.getElementById('import-mapping-input');
+            document.getElementById('btn-import-mapping').addEventListener('click', () => {
+                importMappingInput.value = '';
+                importMappingInput.click();
+            });
+            importMappingInput.addEventListener('change', async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                    const text = await file.text();
+                    const parsed = JSON.parse(text);
+                    bindings = { ...buildDefaultBindings(), ...parsed };
+                    saveBindings();
+                    renderMappingList();
+                    LAYERS.forEach(renderDeckGrid);
+                    updateShortcutBadges();
+                    showToast('Mapping JSON berhasil dimuat.');
+                } catch (_) {
+                    showToast('Format file JSON tidak valid.', 'error');
+                }
+            });
+
+            document.getElementById('btn-reset-mapping').addEventListener('click', () => {
+                bindings = buildDefaultBindings();
+                saveBindings();
+                renderMappingList();
+                LAYERS.forEach(renderDeckGrid);
+                updateShortcutBadges();
+                showToast('Shortcut & MIDI dikembalikan ke pengaturan default.');
+            });
+
+            // ==========================================
+            // 11. KONTROL MIXER, AUDIO, EFEK & RGB BORDER
+            // ==========================================
+            LAYERS.forEach(layer => {
+                document.getElementById(`opacity-${layer}`).addEventListener('input', (e) => {
+                    state.layers[layer].opacity = e.target.value / 100;
+                });
+                document.getElementById(`blend-${layer}`).addEventListener('change', (e) => {
+                    state.layers[layer].blendMode = e.target.value;
+                });
+                document.getElementById(`scale-${layer}`).addEventListener('input', (e) => {
+                    state.layers[layer].scale = e.target.value / 100;
+                });
+                document.getElementById(`speed-${layer}`).addEventListener('input', (e) => {
+                    state.layers[layer].speed = e.target.value / 100;
+                    const activeIdx = state.layers[layer].activeSlot;
+                    if (activeIdx >= 0 && decks[layer][activeIdx]?.mediaType === 'video') {
+                        decks[layer][activeIdx].mediaEl.playbackRate = state.layers[layer].speed * decks[layer][activeIdx].speed;
+                    }
+                });
+                document.getElementById(`btn-stop-${layer}`).addEventListener('click', () => ejectLayer(layer));
+                document.getElementById(`btn-mute-${layer}`).addEventListener('click', () => toggleMuteLayer(layer));
+            });
+
+            // Crossfader A/B
+            const cfSlider = document.getElementById('crossfader');
+            const cfValDisplay = document.getElementById('crossfader-val');
+            cfSlider.addEventListener('input', (e) => {
+                const v = Number(e.target.value);
+                state.crossfader = v / 100;
+                cfValDisplay.textContent = `${100 - v}% A / ${v}% B`;
+            });
+            document.getElementById('btn-snap-a').addEventListener('click', () => {
+                cfSlider.value = 0;
+                state.crossfader = 0;
+                cfValDisplay.textContent = '100% A / 0% B';
+            });
+            document.getElementById('btn-snap-b').addEventListener('click', () => {
+                cfSlider.value = 100;
+                state.crossfader = 1;
+                cfValDisplay.textContent = '0% A / 100% B';
+            });
+
+            // Resolusi Output
+            document.getElementById('output-resolution').addEventListener('change', (e) => {
+                updateCanvasResolution(e.target.value);
+                showToast(`Resolusi master diubah ke ${e.target.value}`);
+            });
+
+            // Tap Tempo & Mic Sync
+            let tapTimes = [];
+            const bpmDisplayEl = document.getElementById('bpm-display');
+            function triggerTapTempo() {
+                const now = performance.now();
+                if (tapTimes.length > 0 && now - tapTimes[tapTimes.length - 1] > 2000) {
+                    tapTimes = [];
+                }
+                tapTimes.push(now);
+                if (tapTimes.length > 6) tapTimes.shift();
+                if (tapTimes.length >= 2) {
+                    let sum = 0;
+                    for (let i = 1; i < tapTimes.length; i++) sum += tapTimes[i] - tapTimes[i - 1];
+                    const avgMs = sum / (tapTimes.length - 1);
+                    state.bpm = Math.min(240, Math.max(40, Math.round(60000 / avgMs)));
+                    bpmDisplayEl.textContent = `${state.bpm} BPM`;
+                }
+            }
+            document.getElementById('btn-tap-tempo').addEventListener('click', triggerTapTempo);
+
+            let audioCtx = null;
+            let audioAnalyser = null;
+            let freqArray = null;
+            const btnMic = document.getElementById('btn-mic-sync');
+
+            btnMic.addEventListener('click', async () => {
+                if (!state.useMic) {
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                        const src = audioCtx.createMediaStreamSource(stream);
+                        audioAnalyser = audioCtx.createAnalyser();
+                        audioAnalyser.fftSize = 128;
+                        src.connect(audioAnalyser);
+                        freqArray = new Uint8Array(audioAnalyser.frequencyBinCount);
+                        state.useMic = true;
+                        btnMic.textContent = 'Mic Audio: ON';
+                        btnMic.classList.add('border-cyan-500', 'text-cyan-300', 'bg-cyan-950/60');
+                        showToast('Sinkronisasi audio mikrofon aktif.');
+                    } catch (_) {
+                        showToast('Akses mikrofon tidak diizinkan oleh browser.', 'error');
+                    }
+                } else {
+                    state.useMic = false;
+                    state.audioLevel = 0;
+                    btnMic.textContent = 'Mic Audio: OFF';
+                    btnMic.classList.remove('border-cyan-500', 'text-cyan-300', 'bg-cyan-950/60');
+                }
+            });
+
+            // Auto-Pilot Playlist
+            const autoPilotToggle = document.getElementById('autopilot-toggle');
+            const autoPilotIntervalInput = document.getElementById('autopilot-interval');
+            const autoPilotCountdownEl = document.getElementById('autopilot-countdown');
+
+            autoPilotToggle.addEventListener('change', (e) => {
+                state.autoPilot.enabled = e.target.checked;
+                state.autoPilot.lastSwitchTime = performance.now();
+                autoPilotCountdownEl.textContent = state.autoPilot.enabled ? `${state.autoPilot.intervalSec}d` : 'OFF';
+                autoPilotCountdownEl.className = state.autoPilot.enabled
+                    ? 'ml-auto text-[11px] font-mono-tech text-amber-400 font-bold'
+                    : 'ml-auto text-[11px] font-mono-tech text-slate-500';
+            });
+
+            autoPilotIntervalInput.addEventListener('change', (e) => {
+                state.autoPilot.intervalSec = Math.max(2, Number(e.target.value) || 10);
+            });
+
+            // Master FX & RGB Running Border Controls
+            document.getElementById('fx-pulse').addEventListener('input', (e) => {
+                state.fx.pulse = e.target.value / 100;
+                document.getElementById('fx-pulse-val').textContent = `${e.target.value}%`;
+            });
+            document.getElementById('fx-hue').addEventListener('input', (e) => {
+                state.fx.hue = Number(e.target.value);
+                document.getElementById('fx-hue-val').textContent = `${state.fx.hue}°`;
+            });
+            document.getElementById('fx-autohue').addEventListener('change', (e) => {
+                state.fx.autoHue = e.target.checked;
+            });
+            document.getElementById('fx-sat').addEventListener('input', (e) => {
+                state.fx.saturation = Number(e.target.value);
+                document.getElementById('fx-sat-val').textContent = `${state.fx.saturation}%`;
+            });
+            document.getElementById('fx-contrast').addEventListener('input', (e) => {
+                state.fx.contrast = Number(e.target.value);
+                document.getElementById('fx-contrast-val').textContent = `${state.fx.contrast}%`;
+            });
+            document.getElementById('fx-rgbsplit').addEventListener('input', (e) => {
+                state.fx.rgbSplit = Number(e.target.value);
+                document.getElementById('fx-rgbsplit-val').textContent = `${state.fx.rgbSplit}px`;
+            });
+            document.getElementById('fx-pixel').addEventListener('input', (e) => {
+                state.fx.pixelate = Number(e.target.value);
+                document.getElementById('fx-pixel-val').textContent = `${state.fx.pixelate}%`;
+            });
+            document.getElementById('fx-shake').addEventListener('input', (e) => {
+                state.fx.shake = Number(e.target.value);
+                document.getElementById('fx-shake-val').textContent = `${state.fx.shake}%`;
+            });
+            document.getElementById('fx-vignette').addEventListener('input', (e) => {
+                state.fx.vignette = Number(e.target.value);
+                document.getElementById('fx-vignette-val').textContent = `${state.fx.vignette}%`;
+            });
+            document.getElementById('fx-tone').addEventListener('change', (e) => {
+                state.fx.tone = e.target.value;
+            });
+            document.getElementById('fx-mirror').addEventListener('change', (e) => {
+                state.fx.mirror = e.target.value;
+            });
+
+            document.getElementById('btn-reset-fx').addEventListener('click', () => {
+                state.fx = {
+                    hue: 0, autoHue: false, saturation: 100, contrast: 100,
+                    pulse: 0, rgbSplit: 0, pixelate: 0, shake: 0, vignette: 0,
+                    tone: 'none', mirror: 'none'
+                };
+                document.getElementById('fx-pulse').value = 0;
+                document.getElementById('fx-pulse-val').textContent = '0%';
+                document.getElementById('fx-hue').value = 0;
+                document.getElementById('fx-hue-val').textContent = '0°';
+                document.getElementById('fx-autohue').checked = false;
+                document.getElementById('fx-sat').value = 100;
+                document.getElementById('fx-sat-val').textContent = '100%';
+                document.getElementById('fx-contrast').value = 100;
+                document.getElementById('fx-contrast-val').textContent = '100%';
+                document.getElementById('fx-rgbsplit').value = 0;
+                document.getElementById('fx-rgbsplit-val').textContent = '0px';
+                document.getElementById('fx-pixel').value = 0;
+                document.getElementById('fx-pixel-val').textContent = '0%';
+                document.getElementById('fx-shake').value = 0;
+                document.getElementById('fx-shake-val').textContent = '0%';
+                document.getElementById('fx-vignette').value = 0;
+                document.getElementById('fx-vignette-val').textContent = '0%';
+                document.getElementById('fx-tone').value = 'none';
+                document.getElementById('fx-mirror').value = 'none';
+                showToast('Semua efek visual master di-reset.');
+            });
+
+            // Bingkai RGB Berjalan
+            document.getElementById('rgb-border-enabled').addEventListener('change', (e) => {
+                state.rgbBorder.enabled = e.target.checked;
+                const lbl = document.getElementById('rgb-border-status-label');
+                lbl.textContent = state.rgbBorder.enabled ? 'AKTIF' : 'MATI';
+                lbl.className = state.rgbBorder.enabled ? 'text-[11px] font-mono-tech text-cyan-400' : 'text-[11px] font-mono-tech text-slate-500';
+            });
+            document.getElementById('rgb-border-mode').addEventListener('change', (e) => {
+                state.rgbBorder.mode = e.target.value;
+            });
+            document.getElementById('rgb-border-width').addEventListener('input', (e) => {
+                state.rgbBorder.width = Number(e.target.value);
+                document.getElementById('rgb-width-val').textContent = `${state.rgbBorder.width}px`;
+            });
+            document.getElementById('rgb-border-speed').addEventListener('input', (e) => {
+                state.rgbBorder.speed = Number(e.target.value) / 100;
+                document.getElementById('rgb-speed-val').textContent = `${e.target.value}%`;
+            });
+            document.getElementById('rgb-border-glow').addEventListener('input', (e) => {
+                state.rgbBorder.glow = Number(e.target.value) / 100;
+                document.getElementById('rgb-glow-val').textContent = `${e.target.value}%`;
+            });
+            document.getElementById('rgb-border-radius').addEventListener('input', (e) => {
+                state.rgbBorder.radius = Number(e.target.value);
+                document.getElementById('rgb-radius-val').textContent = `${e.target.value}px`;
+            });
+            document.getElementById('rgb-color-1').addEventListener('input', (e) => {
+                state.rgbBorder.color1 = e.target.value;
+            });
+            document.getElementById('rgb-color-2').addEventListener('input', (e) => {
+                state.rgbBorder.color2 = e.target.value;
+            });
+
+            // Quick Trigger Momentary FX Pads
+            function bindMomentaryPad(id, propName) {
+                const el = document.getElementById(id);
+                const onDown = (e) => { if (e.type === 'touchstart') e.preventDefault(); state.momentary[propName] = true; };
+                const onUp = () => { state.momentary[propName] = false; };
+                el.addEventListener('mousedown', onDown);
+                el.addEventListener('mouseup', onUp);
+                el.addEventListener('mouseleave', onUp);
+                el.addEventListener('touchstart', onDown);
+                el.addEventListener('touchend', onUp);
+            }
+            bindMomentaryPad('pad-glitch', 'glitch');
+            bindMomentaryPad('pad-rgbsplit', 'rgbSplit');
+            bindMomentaryPad('pad-zoompunch', 'zoomPunch');
+            bindMomentaryPad('pad-invert', 'invert');
+            bindMomentaryPad('pad-shake', 'shake');
+
+            const padFreeze = document.getElementById('pad-freeze');
+            padFreeze.addEventListener('click', () => {
+                state.freeze = !state.freeze;
+                if (state.freeze) {
+                    freezeCtx.drawImage(compCanvas, 0, 0);
+                    padFreeze.classList.add('bg-emerald-600', 'text-white');
+                } else {
+                    padFreeze.classList.remove('bg-emerald-600', 'text-white');
+                }
+            });
+
+            // Blackout, Flash, Strobe
+            const btnBlackout = document.getElementById('btn-blackout');
+            const blackoutOverlay = document.getElementById('blackout-indicator');
+            function toggleBlackout() {
+                state.blackout = !state.blackout;
+                btnBlackout.classList.toggle('bg-rose-600', state.blackout);
+                btnBlackout.classList.toggle('text-white', state.blackout);
+                blackoutOverlay.classList.toggle('hidden', !state.blackout);
+            }
+            btnBlackout.addEventListener('click', toggleBlackout);
+
+            const btnFlash = document.getElementById('btn-flash');
+            btnFlash.addEventListener('mousedown', () => state.flash = true);
+            btnFlash.addEventListener('mouseup', () => state.flash = false);
+            btnFlash.addEventListener('mouseleave', () => state.flash = false);
+            btnFlash.addEventListener('touchstart', (e) => { e.preventDefault(); state.flash = true; });
+            btnFlash.addEventListener('touchend', () => state.flash = false);
+
+            const btnStrobe = document.getElementById('btn-strobe');
+            function toggleStrobe() {
+                state.strobe = !state.strobe;
+                btnStrobe.classList.toggle('bg-cyan-600', state.strobe);
+                btnStrobe.classList.toggle('text-white', state.strobe);
+            }
+            btnStrobe.addEventListener('click', toggleStrobe);
+
+            // Global Keyboard Handler (Mendukung Key Learn & Custom Bindings)
+            window.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+
+                // Mode Key Learn aktif
+                if (activeLearn && activeLearn.mode === 'key') {
+                    e.preventDefault();
+                    bindings[activeLearn.actionId].key = e.code;
+                    saveBindings();
+                    showToast(`Tombol ${formatKeyCode(e.code)} berhasil diikat.`);
+                    activeLearn = null;
+                    renderMappingList();
+                    LAYERS.forEach(renderDeckGrid);
+                    updateShortcutBadges();
+                    return;
+                }
+
+                // Cek seluruh mapping yang terikat ke tombol keyboard ini
+                let matched = false;
+                Object.entries(bindings).forEach(([actionId, bind]) => {
+                    if (bind.key && bind.key === e.code) {
+                        matched = true;
+                        if (e.repeat && actionId !== 'master:flash') return;
+                        executeMappedAction(actionId, 127, false);
+                    }
+                });
+                if (matched && e.code === 'Space') {
+                    e.preventDefault();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+                Object.entries(bindings).forEach(([actionId, bind]) => {
+                    if (bind.key && bind.key === e.code) {
+                        executeMappedAction(actionId, 0, true);
+                    }
+                });
+            });
+
+            // ==========================================
+            // 12. TOMBOL OTOMATIS EXTEND & FULLSCREEN KE LCD / TV
+            // ==========================================
+            let outputWin = null;
+            const outputStatusBadge = document.getElementById('output-status-badge');
+            const screenCountBadge = document.getElementById('screen-count-badge');
+            const btnCloseOutput = document.getElementById('btn-close-output');
+
+            function updateScreenCountIndicator(count = null) {
+                const detected = count !== null ? count : (window.screen.isExtended ? 2 : 1);
+                if (detected >= 2) {
+                    screenCountBadge.textContent = `${detected} Layar (Extend Siap)`;
+                    screenCountBadge.className = 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-400/50 text-emerald-200';
+                } else {
+                    screenCountBadge.textContent = '1 Layar';
+                    screenCountBadge.className = 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-black/35 text-emerald-100';
+                }
+            }
+            updateScreenCountIndicator();
+
+            // Monitor status jendela output secara berkala
+            setInterval(() => {
+                if (outputWin && !outputWin.closed) {
+                    outputStatusBadge.textContent = 'Output LCD/TV Aktif (Live)';
+                    outputStatusBadge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold';
+                    btnCloseOutput.classList.remove('hidden');
+                } else {
+                    outputStatusBadge.textContent = 'Output LCD/TV Belum Aktif';
+                    outputStatusBadge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-medium';
+                    btnCloseOutput.classList.add('hidden');
+                }
+            }, 800);
+
+            function launchOutputWindow(targetBounds = null, autoFullscreen = true) {
+                const left = targetBounds ? targetBounds.left : 100;
+                const top = targetBounds ? targetBounds.top : 100;
+                const width = targetBounds ? targetBounds.width : 1280;
+                const height = targetBounds ? targetBounds.height : 720;
+
+                const features = `popup=yes,left=${left},top=${top},width=${width},height=${height},menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=no`;
+
+                if (!outputWin || outputWin.closed) {
+                    outputWin = window.open('', 'WebVJ_Videotron_Output', features);
+                } else {
+                    try {
+                        outputWin.moveTo(left, top);
+                        outputWin.resizeTo(width, height);
+                        outputWin.focus();
+                    } catch (_) {}
+                }
+
+                if (!outputWin) {
+                    showToast('Popup diblokir browser! Izinkan popup untuk mengirim output ke LCD/TV.', 'error');
+                    return;
+                }
+
+                outputWin.document.open();
+                outputWin.document.write(`
+                    <!DOCTYPE html>
+                    <html lang="id">
+                    <head>
+                        <meta charset="UTF-8">
+                        <title>WebVJ Studio — Videotron / LCD Output</title>
+                        <style>
+                            * { margin: 0; padding: 0; box-sizing: border-box; }
+                            html, body { width: 100%; height: 100%; background: #000; overflow: hidden; cursor: none; }
+                            body:hover { cursor: default; }
+                            canvas { width: 100vw; height: 100vh; object-fit: contain; display: block; background: #000; }
+                            #fs-bar {
+                                position: fixed; top: 14px; right: 14px; z-index: 9999;
+                                display: flex; gap: 8px; opacity: 0; transition: opacity 0.25s;
+                            }
+                            body:hover #fs-bar, #fs-bar.visible { opacity: 1; }
+                            button {
+                                background: rgba(15, 23, 42, 0.88); color: #fff;
+                                border: 1px solid rgba(56, 189, 248, 0.5);
+                                padding: 9px 15px; border-radius: 8px;
+                                font-family: system-ui, sans-serif; font-size: 13px; font-weight: 700;
+                                cursor: pointer; backdrop-filter: blur(6px);
+                            }
+                            button:hover { background: #0284c7; }
+                        </style>
+                    </head>
+                    <body>
+                        <div id="fs-bar" class="visible">
+                            <button id="btn-go-fs">⛶ Fullscreen Penuh di LCD / TV</button>
+                        </div>
+                        <canvas id="out-canvas"></canvas>
+                        <script>
+                            const srcCanvas = window.opener ? window.opener.document.getElementById('master-canvas') : null;
+                            const outCanvas = document.getElementById('out-canvas');
+                            const outCtx = outCanvas.getContext('2d', { alpha: false });
+                            const btnFs = document.getElementById('btn-go-fs');
+                            const fsBar = document.getElementById('fs-bar');
+
+                            function enterFullScreen() {
+                                const el = document.documentElement;
+                                if (!document.fullscreenElement && el.requestFullscreen) {
+                                    el.requestFullscreen().catch(() => {});
+                                }
+                            }
+
+                            btnFs.addEventListener('click', enterFullScreen);
+                            document.body.addEventListener('dblclick', enterFullScreen);
+
+                            document.addEventListener('fullscreenchange', () => {
+                                if (document.fullscreenElement) {
+                                    fsBar.classList.remove('visible');
+                                } else {
+                                    fsBar.classList.add('visible');
+                                }
+                            });
+
+                            function mirrorLoop() {
+                                if (!window.opener || window.opener.closed) {
+                                    window.close();
+                                    return;
+                                }
+                                if (srcCanvas) {
+                                    if (outCanvas.width !== srcCanvas.width || outCanvas.height !== srcCanvas.height) {
+                                        outCanvas.width = srcCanvas.width;
+                                        outCanvas.height = srcCanvas.height;
+                                    }
+                                    outCtx.drawImage(srcCanvas, 0, 0);
+                                }
+                                requestAnimationFrame(mirrorLoop);
+                            }
+                            requestAnimationFrame(mirrorLoop);
+
+                            ${autoFullscreen ? 'setTimeout(enterFullScreen, 150);' : ''}
+                        <\/script>
+                    </body>
+                    </html>
+                `);
+                outputWin.document.close();
+
+                if (autoFullscreen) {
+                    setTimeout(() => {
+                        try {
+                            if (outputWin && !outputWin.closed && !outputWin.document.fullscreenElement) {
+                                outputWin.document.documentElement.requestFullscreen().catch(() => {});
+                            }
+                        } catch (_) {}
+                    }, 220);
+                }
+            }
+
+            async function triggerAutoExtendToLCD() {
+                // Gunakan Window Management / Multi-Screen Window Placement API jika tersedia
+                if ('getScreenDetails' in window) {
+                    try {
+                        const screenDetails = await window.getScreenDetails();
+                        const screens = screenDetails.screens || [];
+                        updateScreenCountIndicator(screens.length);
+
+                        // Cari layar eksternal (bukan layar utama / currentScreen)
+                        const externalScreen = screens.find(s => !s.isPrimary) || screens.find(s => s !== screenDetails.currentScreen);
+
+                        if (externalScreen) {
+                            launchOutputWindow({
+                                left: externalScreen.availLeft,
+                                top: externalScreen.availTop,
+                                width: externalScreen.availWidth,
+                                height: externalScreen.availHeight
+                            }, true);
+                            showToast(`Output otomatis dikirim & Fullscreen ke layar eksternal (${externalScreen.label || 'LCD/TV'})!`);
+                            return;
+                        } else {
+                            // Hanya 1 layar yang terdeteksi
+                            document.getElementById('guide-screen-count').textContent = `${screens.length} layar`;
+                            document.getElementById('extend-guide-modal').classList.remove('hidden');
+                            return;
+                        }
+                    } catch (err) {
+                        // Jika user menolak izin window-management atau API dibatasi iframe
+                        if (window.screen.isExtended) {
+                            const guessLeft = window.screen.availLeft === 0 ? window.screen.availWidth : 0;
+                            launchOutputWindow({
+                                left: guessLeft,
+                                top: 0,
+                                width: window.screen.availWidth,
+                                height: window.screen.availHeight
+                            }, true);
+                            showToast('Output dibuka ke koordinat layar kedua. Klik layar output jika belum Fullscreen penuh.');
+                            return;
+                        }
+                    }
+                }
+
+                // Fallback jika getScreenDetails tidak didukung browser
+                if (window.screen.isExtended) {
+                    const guessLeft = window.screen.availLeft === 0 ? window.screen.availWidth : 0;
+                    launchOutputWindow({
+                        left: guessLeft,
+                        top: 0,
+                        width: window.screen.availWidth,
+                        height: window.screen.availHeight
+                    }, true);
+                    showToast('Layar Extend terdeteksi! Output dikirim ke layar kedua.');
+                } else {
+                    document.getElementById('guide-screen-count').textContent = '1 layar';
+                    document.getElementById('extend-guide-modal').classList.remove('hidden');
+                }
+            }
+
+            document.getElementById('btn-auto-extend').addEventListener('click', triggerAutoExtendToLCD);
+            document.getElementById('btn-close-output').addEventListener('click', () => {
+                if (outputWin && !outputWin.closed) {
+                    outputWin.close();
+                }
+            });
+
+            document.getElementById('btn-close-extend-guide').addEventListener('click', () => {
+                document.getElementById('extend-guide-modal').classList.add('hidden');
+            });
+            document.getElementById('btn-retry-auto-extend').addEventListener('click', () => {
+                document.getElementById('extend-guide-modal').classList.add('hidden');
+                triggerAutoExtendToLCD();
+            });
+            document.getElementById('btn-force-open-popup').addEventListener('click', () => {
+                document.getElementById('extend-guide-modal').classList.add('hidden');
+                launchOutputWindow(null, true);
+            });
+
+            document.getElementById('btn-fullscreen-local').addEventListener('click', () => {
+                const wrapper = document.getElementById('preview-wrapper');
+                if (!document.fullscreenElement) {
+                    wrapper.requestFullscreen().catch(() => {});
+                } else {
+                    document.exitFullscreen().catch(() => {});
+                }
+            });
+
+            // ==========================================
+            // 13. COMPOSITING ENGINE & BINGKAI RGB RUNNING STROKE
+            // ==========================================
+            let frameCount = 0;
+            let lastFpsCheck = performance.now();
+            const fpsDisplayEl = document.getElementById('fps-display');
+            const beatLedEl = document.getElementById('beat-led');
+
+            function drawMediaScaled(ctx, media, mw, mh, cw, ch, layerScale) {
+                if (!mw || !mh) return;
+                const baseScale = Math.min(cw / mw, ch / mh) * layerScale;
+                const nw = mw * baseScale;
+                const nh = mh * baseScale;
+                const nx = (cw - nw) / 2;
+                const ny = (ch - nh) / 2;
+                ctx.drawImage(media, nx, ny, nw, nh);
+            }
+
+            function renderLayerToBuffer(layer) {
+                const ctx = layerCtxs[layer];
+                const w = state.width;
+                const h = state.height;
+                ctx.clearRect(0, 0, w, h);
+
+                if (state.layers[layer].muted) return false;
+
+                const activeIdx = state.layers[layer].activeSlot;
+                if (activeIdx < 0) return false;
+
+                const slot = decks[layer][activeIdx];
+                if (!slot || !slot.hasMedia || !slot.mediaEl) return false;
+
+                const scale = state.layers[layer].scale;
+
+                if (slot.mediaType === 'video' && slot.mediaEl.readyState >= 2) {
+                    drawMediaScaled(ctx, slot.mediaEl, slot.mediaEl.videoWidth, slot.mediaEl.videoHeight, w, h, scale);
+                    return true;
+                } else if (slot.mediaType === 'image' && slot.mediaEl.complete) {
+                    drawMediaScaled(ctx, slot.mediaEl, slot.mediaEl.naturalWidth || slot.mediaEl.width, slot.mediaEl.naturalHeight || slot.mediaEl.height, w, h, scale);
+                    return true;
+                }
+                return false;
+            }
+
+            function traceRoundedRectPath(ctx, x, y, w, h, r) {
+                const rad = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+                ctx.beginPath();
+                if (rad === 0) {
+                    ctx.rect(x, y, w, h);
+                } else {
+                    ctx.moveTo(x + rad, y);
+                    ctx.lineTo(x + w - rad, y);
+                    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+                    ctx.lineTo(x + w, y + h - rad);
+                    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+                    ctx.lineTo(x + rad, y + h);
+                    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+                    ctx.lineTo(x, y + rad);
+                    ctx.quadraticCurveTo(x, y, x + rad, y);
+                    ctx.closePath();
+                }
+            }
+
+            function renderRgbRunningBorder(ctx, w, h, nowSec, combinedBeat) {
+                const cfg = state.rgbBorder;
+                if (!cfg.enabled || cfg.width <= 0) return;
+
+                const resFactor = h / 1080;
+                const strokeW = Math.max(2, cfg.width * resFactor);
+                const half = strokeW / 2;
+                const bx = half;
+                const by = half;
+                const bw = w - strokeW;
+                const bh = h - strokeW;
+                const radius = cfg.radius * resFactor;
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.globalAlpha = 1;
+                ctx.filter = 'none';
+                ctx.lineWidth = strokeW;
+
+                const glowBlur = cfg.glow * 38 * resFactor;
+                ctx.shadowBlur = glowBlur;
+
+                const phase = (nowSec * (0.15 + cfg.speed * 1.85)) % 1;
+                const cx = w / 2;
+                const cy = h / 2;
+
+                if (cfg.mode === 'rainbow') {
+                    const angle = phase * Math.PI * 2;
+                    let strokeStyle;
+                    if (typeof ctx.createConicGradient === 'function') {
+                        const grad = ctx.createConicGradient(angle, cx, cy);
+                        grad.addColorStop(0.00, '#ff004c');
+                        grad.addColorStop(0.17, '#ff8a00');
+                        grad.addColorStop(0.33, '#ffe600');
+                        grad.addColorStop(0.50, '#00ff88');
+                        grad.addColorStop(0.67, '#00d9ff');
+                        grad.addColorStop(0.83, '#8a2be2');
+                        grad.addColorStop(1.00, '#ff004c');
+                        strokeStyle = grad;
+                    } else {
+                        const grad = ctx.createLinearGradient(0, 0, w, h);
+                        grad.addColorStop(0, '#ff004c');
+                        grad.addColorStop(0.5, '#00ff88');
+                        grad.addColorStop(1, '#00d9ff');
+                        strokeStyle = grad;
+                    }
+                    ctx.strokeStyle = strokeStyle;
+                    ctx.shadowColor = `hsl(${Math.round(phase * 360)}, 100%, 55%)`;
+                    traceRoundedRectPath(ctx, bx, by, bw, bh, radius);
+                    ctx.stroke();
+
+                    if (cfg.glow > 0.25) {
+                        ctx.lineWidth = Math.max(1.5, strokeW * 0.22);
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+                        traceRoundedRectPath(ctx, bx, by, bw, bh, radius);
+                        ctx.stroke();
+                    }
+                } else if (cfg.mode === 'dual') {
+                    const angle = phase * Math.PI * 2;
+                    if (typeof ctx.createConicGradient === 'function') {
+                        const grad = ctx.createConicGradient(angle, cx, cy);
+                        grad.addColorStop(0.00, cfg.color1);
+                        grad.addColorStop(0.25, cfg.color2);
+                        grad.addColorStop(0.50, cfg.color1);
+                        grad.addColorStop(0.75, cfg.color2);
+                        grad.addColorStop(1.00, cfg.color1);
+                        ctx.strokeStyle = grad;
+                    } else {
+                        ctx.strokeStyle = cfg.color1;
+                    }
+                    ctx.shadowColor = phase < 0.5 ? cfg.color1 : cfg.color2;
+                    traceRoundedRectPath(ctx, bx, by, bw, bh, radius);
+                    ctx.stroke();
+                } else if (cfg.mode === 'pulse') {
+                    const pulseWidth = strokeW * (0.55 + combinedBeat * 0.75);
+                    const pHalf = pulseWidth / 2;
+                    ctx.lineWidth = pulseWidth;
+                    ctx.strokeStyle = combinedBeat > 0.55 ? cfg.color2 : cfg.color1;
+                    ctx.shadowColor = ctx.strokeStyle;
+                    ctx.shadowBlur = glowBlur * (0.6 + combinedBeat * 0.9);
+                    traceRoundedRectPath(ctx, pHalf, pHalf, w - pulseWidth, h - pulseWidth, radius);
+                    ctx.stroke();
+                } else if (cfg.mode === 'police') {
+                    const flashStep = Math.floor(nowSec * (4 + cfg.speed * 14)) % 2;
+                    const leftColor = flashStep === 0 ? '#ff0033' : '#0055ff';
+                    const rightColor = flashStep === 0 ? '#0055ff' : '#ff0033';
+                    const grad = ctx.createLinearGradient(0, 0, w, 0);
+                    grad.addColorStop(0.45, leftColor);
+                    grad.addColorStop(0.55, rightColor);
+                    ctx.strokeStyle = grad;
+                    ctx.shadowColor = flashStep === 0 ? '#ff0033' : '#0066ff';
+                    traceRoundedRectPath(ctx, bx, by, bw, bh, radius);
+                    ctx.stroke();
+                } else if (cfg.mode === 'solid') {
+                    ctx.strokeStyle = cfg.color1;
+                    ctx.shadowColor = cfg.color1;
+                    traceRoundedRectPath(ctx, bx, by, bw, bh, radius);
+                    ctx.stroke();
+                } else if (cfg.mode === 'scanner') {
+                    const perimeter = 2 * (bw + bh);
+                    const segLen = Math.max(40, perimeter / 24);
+                    ctx.setLineDash([segLen * 0.65, segLen * 0.35]);
+                    ctx.lineDashOffset = -phase * perimeter;
+                    ctx.strokeStyle = cfg.color1;
+                    ctx.shadowColor = cfg.color1;
+                    traceRoundedRectPath(ctx, bx, by, bw, bh, radius);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                ctx.restore();
+            }
+
+            function renderLoop(now) {
+                const nowSec = now / 1000;
+
+                frameCount++;
+                if (now - lastFpsCheck >= 500) {
+                    const fps = Math.min(60, Math.round((frameCount * 1000) / (now - lastFpsCheck)));
+                    fpsDisplayEl.textContent = `${fps} FPS`;
+                    frameCount = 0;
+                    lastFpsCheck = now;
+                }
+
+                if (state.fx.autoHue) {
+                    state.fx.hue = (state.fx.hue + 0.6) % 360;
+                }
+
+                if (state.autoPilot.enabled) {
+                    const elapsedSec = (now - state.autoPilot.lastSwitchTime) / 1000;
+                    const rem = Math.max(0, Math.ceil(state.autoPilot.intervalSec - elapsedSec));
+                    autoPilotCountdownEl.textContent = `${rem}d`;
+                    if (elapsedSec >= state.autoPilot.intervalSec) {
+                        state.autoPilot.lastSwitchTime = now;
+                        advanceAutoPilot();
+                    }
+                }
+
+                const beatPhase = (nowSec * (state.bpm / 60)) % 1;
+                const bpmPulse = Math.pow(1 - beatPhase, 3);
+                if (state.useMic && audioAnalyser && freqArray) {
+                    audioAnalyser.getByteFrequencyData(freqArray);
+                    let bass = 0;
+                    for (let i = 0; i < 8; i++) bass += freqArray[i];
+                    state.audioLevel = (bass / 8) / 255;
+                }
+                const combinedBeat = Math.min(1, Math.max(bpmPulse, state.audioLevel * 1.35));
+
+                beatLedEl.className = beatPhase < 0.18
+                    ? 'w-2.5 h-2.5 rounded-full bg-amber-400 scale-125 shadow-[0_0_8px_#fbbf24]'
+                    : 'w-2.5 h-2.5 rounded-full bg-slate-600';
+
+                const w = state.width;
+                const h = state.height;
+
+                if (!state.freeze) {
+                    compCtx.save();
+                    compCtx.globalCompositeOperation = 'source-over';
+                    compCtx.globalAlpha = 1;
+                    compCtx.filter = 'none';
+                    compCtx.fillStyle = '#000000';
+                    compCtx.fillRect(0, 0, w, h);
+
+                    const cfGainA = state.crossfader <= 0.5 ? 1 : (1 - state.crossfader) * 2;
+                    const cfGainB = state.crossfader >= 0.5 ? 1 : state.crossfader * 2;
+
+                    const effectiveAlpha = {
+                        A: state.layers.A.opacity * cfGainA,
+                        B: state.layers.B.opacity * cfGainB,
+                        C: state.layers.C.opacity
+                    };
+
+                    for (const layer of LAYERS) {
+                        if (effectiveAlpha[layer] > 0.01 && renderLayerToBuffer(layer)) {
+                            compCtx.globalCompositeOperation = state.layers[layer].blendMode;
+                            compCtx.globalAlpha = effectiveAlpha[layer];
+                            compCtx.drawImage(layerBuffers[layer], 0, 0);
+                        }
+                    }
+                    compCtx.restore();
+                }
+
+                const sourceBuffer = state.freeze ? freezeCanvas : compCanvas;
+
+                masterCtx.save();
+                masterCtx.globalCompositeOperation = 'source-over';
+                masterCtx.globalAlpha = 1;
+                masterCtx.filter = 'none';
+                masterCtx.fillStyle = '#000000';
+                masterCtx.fillRect(0, 0, w, h);
+
+                if (!state.blackout) {
+                    const hueVal = Math.round(state.fx.hue);
+                    let filterStr = `hue-rotate(${hueVal}deg) saturate(${state.fx.saturation}%) contrast(${state.fx.contrast}%)`;
+                    if (state.fx.tone === 'invert' || state.momentary.invert) {
+                        filterStr += ' invert(100%)';
+                    } else if (state.fx.tone === 'sepia') {
+                        filterStr += ' sepia(90%)';
+                    } else if (state.fx.tone === 'mono') {
+                        filterStr += ' grayscale(100%)';
+                    } else if (state.fx.tone === 'cyberpunk') {
+                        filterStr += ' saturate(180%) contrast(130%) hue-rotate(290deg)';
+                    }
+                    masterCtx.filter = filterStr;
+
+                    const zoomPunchBoost = state.momentary.zoomPunch ? 0.24 : 0;
+                    const beatZoom = 1 + (combinedBeat * state.fx.pulse * 0.18) + zoomPunchBoost;
+
+                    const shakePower = state.momentary.shake ? 0.85 : (state.fx.shake / 100);
+                    const shakeX = shakePower > 0 ? (Math.random() - 0.5) * 2 * shakePower * (w * 0.03) : 0;
+                    const shakeY = shakePower > 0 ? (Math.random() - 0.5) * 2 * shakePower * (h * 0.03) : 0;
+
+                    masterCtx.save();
+                    masterCtx.translate((w / 2) + shakeX, (h / 2) + shakeY);
+                    masterCtx.scale(beatZoom, beatZoom);
+                    masterCtx.translate(-w / 2, -h / 2);
+
+                    if (state.fx.pixelate > 0) {
+                        const pixelFactor = Math.max(0.015, 1 - (state.fx.pixelate / 105));
+                        const pw = Math.max(16, Math.floor(w * pixelFactor));
+                        const ph = Math.max(9, Math.floor(h * pixelFactor));
+                        pixelCanvas.width = pw;
+                        pixelCanvas.height = ph;
+                        pixelCtx.imageSmoothingEnabled = false;
+                        pixelCtx.drawImage(sourceBuffer, 0, 0, pw, ph);
+
+                        masterCtx.imageSmoothingEnabled = false;
+                        masterCtx.drawImage(pixelCanvas, 0, 0, pw, ph, 0, 0, w, h);
+                        masterCtx.imageSmoothingEnabled = true;
+                    } else {
+                        masterCtx.drawImage(sourceBuffer, 0, 0);
+                    }
+
+                    const activeSplit = state.momentary.rgbSplit ? 28 : state.fx.rgbSplit;
+                    if (activeSplit > 0) {
+                        const shift = activeSplit * (w / 1920);
+                        masterCtx.save();
+                        masterCtx.globalCompositeOperation = 'screen';
+                        masterCtx.globalAlpha = 0.55;
+                        masterCtx.drawImage(sourceBuffer, shift, 0);
+                        masterCtx.drawImage(sourceBuffer, -shift, 0);
+                        masterCtx.restore();
+                    }
+
+                    if (state.momentary.glitch) {
+                        const slices = 10;
+                        for (let i = 0; i < slices; i++) {
+                            const sy = Math.random() * h;
+                            const sh = (Math.random() * 0.08 + 0.02) * h;
+                            const dx = (Math.random() - 0.5) * w * 0.14;
+                            masterCtx.drawImage(sourceBuffer, 0, sy, w, sh, dx, sy, w, sh);
+                        }
+                    }
+
+                    masterCtx.restore();
+                    masterCtx.filter = 'none';
+
+                    if (state.fx.mirror === 'horizontal') {
+                        masterCtx.save();
+                        masterCtx.translate(w, 0);
+                        masterCtx.scale(-1, 1);
+                        masterCtx.drawImage(masterCanvas, 0, 0, w / 2, h, 0, 0, w / 2, h);
+                        masterCtx.restore();
+                    } else if (state.fx.mirror === 'vertical') {
+                        masterCtx.save();
+                        masterCtx.translate(0, h);
+                        masterCtx.scale(1, -1);
+                        masterCtx.drawImage(masterCanvas, 0, 0, w, h / 2, 0, 0, w, h / 2);
+                        masterCtx.restore();
+                    } else if (state.fx.mirror === 'quad') {
+                        masterCtx.save();
+                        masterCtx.translate(w, 0);
+                        masterCtx.scale(-1, 1);
+                        masterCtx.drawImage(masterCanvas, 0, 0, w / 2, h / 2, 0, 0, w / 2, h / 2);
+                        masterCtx.restore();
+
+                        masterCtx.save();
+                        masterCtx.translate(0, h);
+                        masterCtx.scale(1, -1);
+                        masterCtx.drawImage(masterCanvas, 0, 0, w, h / 2, 0, 0, w, h / 2);
+                        masterCtx.restore();
+                    }
+
+                    if (state.fx.vignette > 0) {
+                        const vGrad = masterCtx.createRadialGradient(w / 2, h / 2, w * 0.22, w / 2, h / 2, w * 0.72);
+                        vGrad.addColorStop(0, 'rgba(0,0,0,0)');
+                        vGrad.addColorStop(1, `rgba(0,0,0,${(state.fx.vignette / 100) * 0.92})`);
+                        masterCtx.fillStyle = vGrad;
+                        masterCtx.fillRect(0, 0, w, h);
+                    }
+
+                    const strobeActive = state.strobe && (Math.floor(now / 45) % 2 === 0);
+                    if (state.flash || strobeActive) {
+                        masterCtx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                        masterCtx.fillRect(0, 0, w, h);
+                    }
+                }
+
+                renderRgbRunningBorder(masterCtx, w, h, nowSec, combinedBeat);
+
+                masterCtx.restore();
+                requestAnimationFrame(renderLoop);
+            }
+
+            // ==========================================
+            // 14. TOAST NOTIFICATION & PUBLIC API
+            // ==========================================
+            function showToast(message, type = 'info') {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                const border = type === 'error' ? 'border-rose-500 text-rose-200' : 'border-cyan-500 text-slate-100';
+                toast.className = `bg-[#10121b]/95 border ${border} px-4 py-2.5 rounded-lg shadow-2xl text-xs font-medium backdrop-blur-md transition-all duration-300`;
+                toast.textContent = message;
+                container.appendChild(toast);
+
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    setTimeout(() => toast.remove(), 300);
+                }, 3200);
+            }
+
+            window.webVJ = {
+                addSlots(layer, count = 5) {
+                    const start = decks[layer].length;
+                    for (let i = 0; i < count; i++) {
+                        decks[layer].push(createEmptySlot(layer, start + i));
+                    }
+                    renderDeckGrid(layer);
+                    updateStorageBadge();
+                    showToast(`${count} slot baru ditambahkan ke Layer ${layer}.`);
+                },
+                openMappingModal(tab, highlightId = null) {
+                    openMappingModal(tab, highlightId);
+                },
+                simulateMIDI(status, data1, data2) {
+                    handleMIDIMessage({ data: [status, data1, data2] });
+                }
+            };
+
+            // Bootstrap Aplikasi
+            (async () => {
+                LAYERS.forEach(renderDeckGrid);
+                updateShortcutBadges();
+                updateStorageBadge();
+                await initWebMIDI();
+                await initIndexedDB();
+                await restoreMediaFromDB();
+                requestAnimationFrame(renderLoop);
+            })();
+        })();
+    </script>
+</body>
+</html>
